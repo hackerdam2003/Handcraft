@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { addToBag } from "@/lib/cart";
 import { BagIcon, HeartIcon } from "@/components/Icons";
@@ -16,6 +16,7 @@ export default function ProductActions({
   sellerPrice,
   pickupPincode,
   listingMode,
+  stockQty,
 }: {
   productId: string;
   slug: string;
@@ -26,6 +27,7 @@ export default function ProductActions({
   sellerPrice: number;
   pickupPincode: string;
   listingMode: string;
+  stockQty: number;
 }) {
   const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(false);
@@ -34,7 +36,23 @@ export default function ProductActions({
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [statusMsg, setStatusMsg] = useState("");
 
+  const isOutOfStock = listingMode !== "showcase" && stockQty <= 0;
+
+  useEffect(() => {
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!data.user) return;
+      const { data: existing } = await supabase
+        .from("product_likes")
+        .select("id")
+        .eq("product_id", productId)
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+      if (existing) setLiked(true);
+    });
+  }, [productId]);
+
   function handleAddToBag() {
+    if (isOutOfStock) return;
     addToBag({
       id: productId,
       slug,
@@ -50,6 +68,7 @@ export default function ProductActions({
   }
 
   async function handleBuyNow() {
+    if (isOutOfStock) return;
     handleAddToBag();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) {
@@ -65,7 +84,11 @@ export default function ProductActions({
       window.location.href = `/login?next=${encodeURIComponent(`/product/${slug}`)}`;
       return;
     }
-    if (!liked) {
+    if (liked) {
+      await supabase.from("product_likes").delete().eq("product_id", productId).eq("user_id", auth.user.id);
+      setLikes((l) => Math.max(0, l - 1));
+      setLiked(false);
+    } else {
       await supabase.from("product_likes").insert({ product_id: productId, user_id: auth.user.id });
       setLikes((l) => l + 1);
       setLiked(true);
@@ -96,46 +119,63 @@ export default function ProductActions({
 
   return (
     <div className="space-y-4">
+      {/* Live Stock Indicator */}
+      {listingMode !== "showcase" && (
+        <div className="flex items-center gap-2">
+          {isOutOfStock ? (
+            <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-extrabold text-rose-700">
+              Out of Stock
+            </span>
+          ) : stockQty <= 3 ? (
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-800">
+              Only {stockQty} {stockQty === 1 ? "piece" : "pieces"} left in stock
+            </span>
+          ) : (
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-700">
+              In Stock ({stockQty} available)
+            </span>
+          )}
+        </div>
+      )}
+
       {listingMode !== "showcase" && (
         <>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
+              disabled={isOutOfStock}
               onClick={handleAddToBag}
-              className="flex items-center justify-center gap-2 rounded-xl border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition"
+              className="flex items-center justify-center gap-2 rounded-full border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <BagIcon className="w-4 h-4" />
-              <span>{added ? "Added to Bag ✓" : "Add to Bag"}</span>
+              <span>{isOutOfStock ? "Sold Out" : added ? "Added ✓" : "Add to Bag"}</span>
             </button>
             <button
               type="button"
+              disabled={isOutOfStock}
               onClick={handleBuyNow}
-              className="sakura-btn rounded-xl py-3 text-xs font-extrabold"
+              className="sakura-btn rounded-full py-3 text-xs font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              {listingMode === "free_gift" ? "Claim Free Gift" : "Buy Now"}
+              {isOutOfStock ? "Out of Stock" : listingMode === "free_gift" ? "Claim Free Gift" : "Buy Now"}
             </button>
           </div>
 
-          <div className="rounded-xl border border-[#eee6ef] bg-[#faf8fa] p-3.5 space-y-2.5">
+          <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-3.5 space-y-2.5">
             <div className="flex gap-2">
               <input
                 maxLength={6}
                 value={pincode}
                 onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
                 placeholder="Check delivery pincode"
-                className="sakura-input flex-1 rounded-xl px-3 py-2 text-xs"
+                className="sakura-input flex-1 rounded-full px-3.5 py-2 text-xs"
               />
-              <button
-                type="button"
-                onClick={checkDelivery}
-                className="rounded-xl bg-[#18131d] px-4 py-2 text-xs font-bold text-white"
-              >
+              <button type="button" onClick={checkDelivery} className="rounded-full bg-[#1b1421] px-4 py-2 text-xs font-bold text-white">
                 Check
               </button>
             </div>
-            {statusMsg && <p className="text-[11px] text-[#665c70]">{statusMsg}</p>}
+            {statusMsg && <p className="text-[11px] text-[#6c6178]">{statusMsg}</p>}
             {deliveryFee !== null && (
-              <div className="space-y-1 text-xs text-[#3f3548] border-t border-[#eee6ef] pt-2">
+              <div className="space-y-1 text-xs text-[#3f3548] border-t border-[#f1e6ee] pt-2">
                 <div className="flex justify-between">
                   <span>{listingMode === "free_gift" ? "Free Gift Creation" : "Creation Price"}</span>
                   <span className="font-bold">{listingMode === "free_gift" ? "₹0" : `₹${sellerPrice}`}</span>
@@ -148,7 +188,7 @@ export default function ProductActions({
                   <span>Handling & Care</span>
                   <span className="font-bold">₹{HANDLING_FEE}</span>
                 </div>
-                <div className="flex justify-between border-t border-[#eee6ef] pt-1.5 text-sm font-extrabold accent-text">
+                <div className="flex justify-between border-t border-[#f1e6ee] pt-1.5 text-sm font-extrabold accent-text">
                   <span>Total</span>
                   <span>₹{total}</span>
                 </div>
@@ -158,13 +198,14 @@ export default function ProductActions({
         </>
       )}
 
+      {/* Separate Like Button (Distinct from Star Reviews!) */}
       <button
         type="button"
         onClick={toggleLike}
-        className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-[#eee6ef] bg-white py-2.5 text-xs font-bold text-[#4a3e54] hover:border-pink-300"
+        className="w-full flex items-center justify-center gap-2 rounded-full border border-[#f1e6ee] bg-white py-2.5 text-xs font-extrabold text-[#4a3e54] hover:border-pink-300 transition"
       >
         <HeartIcon filled={liked} className="w-4 h-4 accent-text" />
-        <span>{liked ? "Saved to Likes" : "Save / Like"} ({likes})</span>
+        <span>{liked ? "Liked" : "Like Creation"} ({likes})</span>
       </button>
     </div>
   );

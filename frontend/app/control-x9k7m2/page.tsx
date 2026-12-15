@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-export default function AdminPanelPage() {
-  const [isAdmin, setIsAdmin] = useState(false);
+export default function SecretAdminDashboard() {
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [sellers, setSellers] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
 
@@ -19,11 +19,16 @@ export default function AdminPanelPage() {
 
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) return;
+      if (!data.user) {
+        window.location.href = "/control-x9k7m2/login";
+        return;
+      }
       const { data: u } = await supabase.from("users").select("role").eq("id", data.user.id).single();
       if (u?.role === "admin") {
         setIsAdmin(true);
         loadData();
+      } else {
+        setIsAdmin(false);
       }
     });
   }, []);
@@ -38,12 +43,13 @@ export default function AdminPanelPage() {
     loadData();
   };
 
-  if (!isAdmin) return <div className="p-8 text-center text-rose-400">Admin access required.</div>;
+  if (isAdmin === null) return <div className="p-8 text-center text-slate-400">Checking access...</div>;
+  if (!isAdmin) return <div className="p-8 text-center text-rose-400">404 — Page Not Found</div>;
 
   return (
     <div className="space-y-8">
       <section>
-        <h1 className="mb-3 text-xl font-bold text-white">Seller KYC &amp; Commission Control</h1>
+        <h1 className="mb-3 text-xl font-bold text-amber-400">Admin — Seller KYC &amp; Commission Control</h1>
         <div className="space-y-3">
           {sellers.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">

@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 
 export default function Navbar() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [role, setRole] = useState<string>("customer");
+  const [role, setRole] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
@@ -16,7 +16,7 @@ export default function Navbar() {
           .select("role")
           .eq("id", data.user.id)
           .single();
-        if (profile?.role) setRole(profile.role);
+        setRole(profile?.role || "customer");
       }
     });
   }, []);
@@ -36,12 +36,13 @@ export default function Navbar() {
           <Link href="/" className="text-slate-200 hover:text-violet-300">
             Explore
           </Link>
-          <Link href="/seller" className="text-slate-200 hover:text-violet-300">
-            Seller Studio
-          </Link>
-          {role === "admin" && (
-            <Link href="/admin" className="font-semibold text-amber-400 hover:text-amber-300">
-              Admin
+          {role === "seller" ? (
+            <Link href="/seller" className="text-emerald-400 hover:text-emerald-300">
+              Seller Studio
+            </Link>
+          ) : (
+            <Link href="/seller/login" className="text-slate-300 hover:text-violet-300">
+              Sell Crafts
             </Link>
           )}
           {userEmail ? (
@@ -56,7 +57,7 @@ export default function Navbar() {
               href="/login"
               className="rounded-lg bg-violet-600 px-3 py-1.5 font-medium text-white hover:bg-violet-500"
             >
-              Login
+              Customer Login
             </Link>
           )}
         </div>

@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { validateNoExternalContact } from "@/lib/moderation";
 import { PRESET_AVATARS, UPLOAD_CATEGORIES } from "@/lib/categories";
 import LiveCameraCapture from "@/components/LiveCameraCapture";
+import GpsLocationPicker from "@/components/GpsLocationPicker";
 
 export default function CreatorStudioPage() {
   const [user, setUser] = useState<any>(null);
@@ -12,13 +13,19 @@ export default function CreatorStudioPage() {
   const [myItems, setMyItems] = useState<any[]>([]);
   const [tab, setTab] = useState<"profile" | "upload" | "items">("profile");
 
-  // Profile fields
+  // Profile & Private Pickup fields
   const [artistName, setArtistName] = useState("");
   const [slug, setSlug] = useState("");
-  const [specialty, setSpecialty] = useState("Anime & Gacha Crafts");
+  const [specialty, setSpecialty] = useState<string>(UPLOAD_CATEGORIES[0]);
   const [bio, setBio] = useState("");
-  const [avatar, setAvatar] = useState("🌸");
+  const [avatar, setAvatar] = useState("✦");
+  const [phone, setPhone] = useState("");
+  const [pickupAddress, setPickupAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [stateName, setStateName] = useState("");
   const [pincode, setPincode] = useState("");
+  const [gpsLat, setGpsLat] = useState<number | null>(null);
+  const [gpsLng, setGpsLng] = useState<number | null>(null);
   const [profileMsg, setProfileMsg] = useState("");
 
   // Creation upload fields
@@ -41,7 +48,6 @@ export default function CreatorStudioPage() {
       }
       setUser(auth.user);
 
-      // Ensure user row exists
       await supabase.from("users").upsert({
         id: auth.user.id,
         email: auth.user.email,
@@ -59,10 +65,16 @@ export default function CreatorStudioPage() {
         setProfile(s);
         setArtistName(s.store_name || "");
         setSlug(s.store_slug || "");
-        setSpecialty(s.specialty || "Anime & Gacha Crafts");
+        setSpecialty(s.specialty || UPLOAD_CATEGORIES[0]);
         setBio(s.bio || "");
-        setAvatar(s.avatar_url || "🌸");
+        setAvatar(s.avatar_url || "✦");
+        setPhone(s.phone || "");
+        setPickupAddress(s.pickup_address || "");
+        setCity(s.city || "");
+        setStateName(s.state || "");
         setPincode(s.pickup_pincode || "");
+        setGpsLat(s.gps_lat ?? null);
+        setGpsLng(s.gps_lng ?? null);
 
         const { data: prods } = await supabase
           .from("products")
@@ -80,7 +92,12 @@ export default function CreatorStudioPage() {
     setProfileMsg("");
     const check = validateNoExternalContact(`${artistName} ${bio}`);
     if (!check.ok) {
-      setProfileMsg(check.reason || "External links/handles are not allowed.");
+      setProfileMsg(check.reason || "External links/handles are not allowed in public bio.");
+      return;
+    }
+    const cleanPhone = phone.replace(/\D/g, "");
+    if (cleanPhone.length !== 10) {
+      setProfileMsg("Please enter a valid 10-digit Indian mobile number.");
       return;
     }
     const cleanSlug = (slug || artistName)
@@ -100,7 +117,13 @@ export default function CreatorStudioPage() {
         specialty,
         bio: bio.trim(),
         avatar_url: avatar,
+        phone: cleanPhone,
+        pickup_address: pickupAddress.trim(),
+        city: city.trim(),
+        state: stateName.trim(),
         pickup_pincode: pincode.trim(),
+        gps_lat: gpsLat,
+        gps_lng: gpsLng,
       };
       if (profile) {
         const { data, error } = await supabase
@@ -122,7 +145,7 @@ export default function CreatorStudioPage() {
         setProfile(data);
         setSlug(data.store_slug);
       }
-      setProfileMsg("✓ Artist profile saved!");
+      setProfileMsg("✓ Artist profile, mobile number & GPS pickup location saved!");
     } catch (err: any) {
       setProfileMsg(err.message || "Could not save profile.");
     } finally {
@@ -134,7 +157,7 @@ export default function CreatorStudioPage() {
     e.preventDefault();
     setUploadMsg("");
     if (!profile) {
-      setUploadMsg("Please save your Artist Profile first.");
+      setUploadMsg("Please save your Artist Profile, Mobile Number & Pickup Location first.");
       return;
     }
     const check = validateNoExternalContact(`${title} ${description}`);
@@ -188,23 +211,22 @@ export default function CreatorStudioPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#1e1326]">Creator Studio</h1>
-          <p className="text-xs text-[#6b5876]">Manage your CV-ready artist portfolio & publish live-captured fan-made crafts.</p>
+          <h1 className="text-2xl font-extrabold text-[#1b1124]">Creator Studio</h1>
+          <p className="text-xs text-[#655273]">Manage your CV-ready artist portfolio, private pickup details & live-captured creations.</p>
         </div>
         {profile && (
           <Link
             href={`/artist/${profile.store_slug}`}
-            className="rounded-full border border-pink-300 bg-white px-4 py-2 text-xs font-bold text-pink-600 hover:bg-pink-50"
+            className="rounded-full border border-white/90 bg-white/85 px-4 py-2 text-xs font-bold accent-text shadow-sm"
           >
             View Public Portfolio ↗
           </Link>
         )}
       </div>
 
-      {/* Studio Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {[
-          ["profile", "1. Artist Profile (CV)"],
+          ["profile", "1. Profile, Mobile & GPS"],
           ["upload", "2. Upload Creation"],
           ["items", `3. My Creations (${myItems.length})`],
         ].map(([k, label]) => (
@@ -212,7 +234,7 @@ export default function CreatorStudioPage() {
             key={k}
             onClick={() => setTab(k as any)}
             className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
-              tab === k ? "sakura-btn" : "border border-pink-200 bg-white text-[#5b4668]"
+              tab === k ? "sakura-btn" : "border border-white/85 bg-white/75 text-[#544063]"
             }`}
           >
             {label}
@@ -220,28 +242,27 @@ export default function CreatorStudioPage() {
         ))}
       </div>
 
-      {/* TAB 1: Profile Setup */}
       {tab === "profile" && (
-        <form onSubmit={saveProfile} className="sakura-card rounded-3xl p-6 space-y-4 max-w-2xl">
+        <form onSubmit={saveProfile} className="sakura-card rounded-[2rem] p-6 space-y-4 max-w-2xl">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-extrabold">Your Public Artist Profile</h2>
+            <h2 className="text-base font-extrabold">Artist Profile & Private Pickup Details</h2>
             {profile && (
-              <span className="rounded-full bg-pink-100 px-3 py-0.5 text-[11px] font-bold text-pink-600">
+              <span className="rounded-full bg-white/90 px-3 py-0.5 text-[11px] font-bold accent-text">
                 Status: {profile.kyc_status}
               </span>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#5b4668] mb-1.5">Pick Profile Icon</label>
+            <label className="block text-xs font-bold text-[#544063] mb-1.5">Pick Profile Emblem</label>
             <div className="flex flex-wrap gap-2">
               {PRESET_AVATARS.map((emo) => (
                 <button
                   type="button"
                   key={emo}
                   onClick={() => setAvatar(emo)}
-                  className={`h-10 w-10 rounded-full text-xl transition ${
-                    avatar === emo ? "bg-pink-500 ring-2 ring-pink-300 scale-110" : "bg-pink-50 hover:bg-pink-100"
+                  className={`h-9 w-9 rounded-full text-base font-bold transition ${
+                    avatar === emo ? "sakura-btn scale-110" : "bg-white/80 text-[#544063] hover:bg-white"
                   }`}
                 >
                   {emo}
@@ -252,7 +273,7 @@ export default function CreatorStudioPage() {
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#5b4668] mb-1">Artist / Studio Name</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Artist / Studio Name *</label>
               <input
                 required
                 value={artistName}
@@ -262,7 +283,7 @@ export default function CreatorStudioPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#5b4668] mb-1">Portfolio URL Slug (for CV)</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Portfolio URL Slug (for CV)</label>
               <input
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
@@ -274,7 +295,7 @@ export default function CreatorStudioPage() {
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#5b4668] mb-1">Primary Specialty</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Primary Specialty</label>
               <select
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
@@ -286,48 +307,108 @@ export default function CreatorStudioPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#5b4668] mb-1">Pickup Pincode (for Shipping)</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Mobile Number (Private — +91) *</label>
               <input
                 required
-                maxLength={6}
-                value={pincode}
-                onChange={(e) => setPincode(e.target.value)}
-                placeholder="e.g. 492001"
+                type="tel"
+                maxLength={10}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                placeholder="10-digit mobile number"
                 className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#5b4668] mb-1">Artist Bio (No phone / Instagram handles)</label>
+            <label className="block text-xs font-bold text-[#544063] mb-1">Public Artist Bio (No phone / Instagram handles)</label>
             <textarea
-              rows={3}
+              rows={2}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Tell fans about your handmade anime & gacha art style..."
+              placeholder="Tell collectors about your handmade crafts, drawings & paintings..."
               className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
           </div>
 
-          {profileMsg && <p className="text-xs font-bold text-pink-600">{profileMsg}</p>}
+          {/* Live GPS Location Picker */}
+          <GpsLocationPicker
+            lat={gpsLat}
+            lng={gpsLng}
+            label="Detect Pickup GPS"
+            onDetected={(loc) => {
+              setGpsLat(loc.lat);
+              setGpsLng(loc.lng);
+              if (loc.address) setPickupAddress(loc.address);
+              if (loc.city) setCity(loc.city);
+              if (loc.state) setStateName(loc.state);
+              if (loc.pincode) setPincode(loc.pincode);
+            }}
+          />
+
+          <div>
+            <label className="block text-xs font-bold text-[#544063] mb-1">Full Pickup Address (Private — Courier Pickup Only) *</label>
+            <input
+              required
+              value={pickupAddress}
+              onChange={(e) => setPickupAddress(e.target.value)}
+              placeholder="House/Flat no., Street, Landmark"
+              className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-xs font-bold text-[#544063] mb-1">City *</label>
+              <input
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="City"
+                className="sakura-input w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#544063] mb-1">State *</label>
+              <input
+                required
+                value={stateName}
+                onChange={(e) => setStateName(e.target.value)}
+                placeholder="State"
+                className="sakura-input w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Pincode *</label>
+              <input
+                required
+                maxLength={6}
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
+                placeholder="492001"
+                className="sakura-input w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          {profileMsg && <p className="text-xs font-bold accent-text">{profileMsg}</p>}
           <button disabled={saving} className="sakura-btn rounded-full px-6 py-2.5 text-sm font-bold">
-            {saving ? "Saving..." : "Save Artist Profile"}
+            {saving ? "Saving..." : "Save Artist Profile & Location"}
           </button>
         </form>
       )}
 
-      {/* TAB 2: Upload Creation */}
       {tab === "upload" && (
-        <form onSubmit={submitCreation} className="sakura-card rounded-3xl p-6 space-y-4 max-w-2xl">
+        <form onSubmit={submitCreation} className="sakura-card rounded-[2rem] p-6 space-y-4 max-w-2xl">
           <h2 className="text-base font-extrabold">Publish Live-Captured Creation</h2>
 
           <div>
-            <label className="block text-xs font-bold text-[#5b4668] mb-1.5">Listing Type</label>
+            <label className="block text-xs font-bold text-[#544063] mb-1.5">Listing Type</label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                ["paid", "✦ Fan-Made Drop", "Set price in ₹"],
-                ["free_gift", "🎁 Free Gift Drop", "₹0 + Delivery Fee"],
-                ["showcase", "🖼️ Showcase Only", "CV Portfolio only"],
+                ["paid", "Paid Drop", "Set your value (₹)"],
+                ["free_gift", "Free Gift Drop", "₹0 + Delivery Fee"],
+                ["showcase", "Showcase Only", "CV Portfolio only"],
               ].map(([k, label, sub]) => (
                 <button
                   type="button"
@@ -335,12 +416,12 @@ export default function CreatorStudioPage() {
                   onClick={() => setListingMode(k as any)}
                   className={`rounded-2xl border p-3 text-left transition ${
                     listingMode === k
-                      ? "border-pink-500 bg-pink-50"
-                      : "border-pink-100 bg-white hover:border-pink-300"
+                      ? "border-pink-400 bg-white shadow-sm"
+                      : "border-white/80 bg-white/55 hover:bg-white/80"
                   }`}
                 >
-                  <div className="text-xs font-extrabold text-[#1e1326]">{label}</div>
-                  <div className="text-[10px] text-[#7c668a]">{sub}</div>
+                  <div className="text-xs font-extrabold text-[#1b1124]">{label}</div>
+                  <div className="text-[10px] text-[#655273]">{sub}</div>
                 </button>
               ))}
             </div>
@@ -348,17 +429,17 @@ export default function CreatorStudioPage() {
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#5b4668] mb-1">Creation Title</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Creation Title</label>
               <input
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Handmade Sakura Chibi Keychain"
+                placeholder="e.g. Handmade Watercolor Anime Portrait"
                 className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#5b4668] mb-1">Category</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -375,24 +456,24 @@ export default function CreatorStudioPage() {
             <div className="grid grid-cols-2 gap-3">
               {listingMode === "paid" ? (
                 <div>
-                  <label className="block text-xs font-bold text-[#5b4668] mb-1">Your Rate (₹)</label>
+                  <label className="block text-xs font-bold text-[#544063] mb-1">Your Value (₹)</label>
                   <input
                     type="number"
                     required
                     min={1}
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    placeholder="499"
+                    placeholder="100"
                     className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
               ) : (
-                <div className="rounded-xl bg-pink-50 border border-pink-200 px-3.5 py-2.5 text-xs text-pink-700 font-semibold flex items-center">
-                  🎁 Item Price: ₹0 (Fan pays delivery & handling)
+                <div className="rounded-xl bg-white/85 border border-white px-3.5 py-2.5 text-xs accent-text font-semibold flex items-center">
+                  Item Price: ₹0 (Fan pays delivery & handling)
                 </div>
               )}
               <div>
-                <label className="block text-xs font-bold text-[#5b4668] mb-1">Pieces Available</label>
+                <label className="block text-xs font-bold text-[#544063] mb-1">Pieces Available</label>
                 <input
                   type="number"
                   required
@@ -406,13 +487,13 @@ export default function CreatorStudioPage() {
           )}
 
           <div>
-            <label className="block text-xs font-bold text-[#5b4668] mb-1">Description (Materials, Size, Craft Details)</label>
+            <label className="block text-xs font-bold text-[#544063] mb-1">Description (Materials, Size, Craft Details)</label>
             <textarea
               rows={3}
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Hand-sculpted polymer clay, glossy UV resin coat, 6cm tall..."
+              placeholder="100% hand-painted on 300gsm watercolor paper, A4 size..."
               className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
           </div>
@@ -422,37 +503,36 @@ export default function CreatorStudioPage() {
           {mediaUrls.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {mediaUrls.map((u, i) => (
-                <img key={i} src={u} alt="Captured craft" className="h-16 w-16 rounded-xl object-cover border border-pink-200" />
+                <img key={i} src={u} alt="Captured craft" className="h-16 w-16 rounded-xl object-cover border border-white shadow-sm" />
               ))}
             </div>
           )}
 
-          {uploadMsg && <p className="text-xs font-bold text-pink-600">{uploadMsg}</p>}
+          {uploadMsg && <p className="text-xs font-bold accent-text">{uploadMsg}</p>}
           <button disabled={saving} className="sakura-btn rounded-full px-6 py-2.5 text-sm font-bold">
             {saving ? "Publishing..." : "Submit for Verification"}
           </button>
         </form>
       )}
 
-      {/* TAB 3: My Creations */}
       {tab === "items" && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {myItems.length === 0 ? (
-            <div className="sakura-card col-span-full rounded-3xl p-8 text-center text-xs text-[#6b5876]">
+            <div className="sakura-card col-span-full rounded-3xl p-8 text-center text-xs text-[#655273]">
               You haven&apos;t uploaded any creations yet.
             </div>
           ) : (
             myItems.map((p) => (
               <div key={p.id} className="sakura-card rounded-2xl p-4 flex gap-3 items-center">
-                <div className="h-16 w-16 rounded-xl bg-pink-50 overflow-hidden shrink-0">
+                <div className="h-16 w-16 rounded-xl bg-white/70 overflow-hidden shrink-0">
                   {p.media_urls?.[0] && <img src={p.media_urls[0]} alt={p.title} className="h-full w-full object-cover" />}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="truncate text-sm font-bold">{p.title}</div>
-                  <div className="text-xs text-pink-600 font-bold">
-                    {p.listing_mode === "free_gift" ? "🎁 Free Gift" : p.listing_mode === "showcase" ? "✦ Showcase" : `₹${p.seller_price}`}
+                  <div className="text-xs accent-text font-bold">
+                    {p.listing_mode === "free_gift" ? "Free Gift" : p.listing_mode === "showcase" ? "Showcase" : `₹${p.seller_price}`}
                   </div>
-                  <span className="inline-block rounded-full bg-pink-100 px-2.5 py-0.5 text-[10px] font-bold text-pink-700">
+                  <span className="inline-block rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#544063]">
                     {p.status}
                   </span>
                 </div>

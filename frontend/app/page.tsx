@@ -3,6 +3,15 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { CRAFT_CATEGORIES } from "@/lib/categories";
+import {
+  CameraIcon,
+  ClockShieldIcon,
+  GiftIcon,
+  HeartIcon,
+  ShieldCheckIcon,
+  SparkleIcon,
+  VerifiedStarIcon,
+} from "@/components/Icons";
 
 export default function HomePage() {
   const [products, setProducts] = useState<any[]>([]);
@@ -51,38 +60,59 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8">
-      {/* Compact High-CTR Sakura Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-pink-200/70 bg-gradient-to-br from-[#ffe2ef] via-[#fff5f9] to-[#f1e7ff] px-6 py-8 sm:px-10 sm:py-10 shadow-[0_12px_40px_rgba(255,92,147,0.12)]">
-        <div className="max-w-2xl space-y-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-pink-600 shadow-sm">
-            ✦ Verified Fan-Made Crafts & Artist Portfolios
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1e1326] leading-tight">
-            Collect Handmade <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-purple-500">Anime & Gacha</span> Art
+      {/* Liquid Glass Flagship Hero */}
+      <section className="sakura-card relative overflow-hidden rounded-[2rem] px-6 py-9 sm:px-12 sm:py-12">
+        <div className="max-w-2xl space-y-4">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/90 bg-white/80 px-3.5 py-1 text-xs font-bold accent-text shadow-sm">
+            <SparkleIcon className="w-3.5 h-3.5" />
+            <span>100% Human-Made Crafts, Drawings & Anime Art</span>
+          </div>
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#1b1124] leading-[1.12]">
+            Collect Real Handmade <span className="accent-text">Art & Crafts</span>
           </h1>
-          <p className="text-sm sm:text-base text-[#5b4668]">
-            Original fan-made drops, ₹0 free gift releases, and CV-ready creator portfolios — captured live by real artists.
+          <p className="text-sm sm:text-base text-[#5b4668] max-w-xl leading-relaxed">
+            Discover verified handmade crafts, original drawings & paintings, ₹0 free gift drops, and CV-ready artist portfolios — zero AI art, zero resellers.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <a href="#drops" className="sakura-btn rounded-full px-5 py-2.5 text-sm font-bold">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <a href="#drops" className="sakura-btn rounded-full px-6 py-2.5 text-sm font-bold">
               Explore Drops
             </a>
             <Link
               href="/creator/login"
-              className="rounded-full border border-pink-300 bg-white/90 px-5 py-2.5 text-sm font-bold text-pink-600 hover:bg-pink-50 transition"
+              className="rounded-full border border-white/90 bg-white/80 px-6 py-2.5 text-sm font-bold text-[#3f2c4d] hover:bg-white transition shadow-sm"
             >
-              Build Artist Profile
+              Build Artist Portfolio
             </Link>
           </div>
         </div>
+      </section>
+
+      {/* High-Trust Verification Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { icon: ShieldCheckIcon, title: "100% Human-Made", desc: "No AI art or reselling" },
+          { icon: CameraIcon, title: "Live Camera Proof", desc: "Real physical crafts only" },
+          { icon: ClockShieldIcon, title: "7-Day Protected Hold", desc: "Verified before payout" },
+          { icon: VerifiedStarIcon, title: "CV-Ready Portfolios", desc: "Shareable artist profiles" },
+        ].map((item) => (
+          <div key={item.title} className="sakura-card rounded-2xl p-3.5 flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/90 accent-text shadow-sm shrink-0">
+              <item.icon className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-extrabold text-[#1b1124]">{item.title}</div>
+              <div className="truncate text-[11px] text-[#655273]">{item.desc}</div>
+            </div>
+          </div>
+        ))}
       </section>
 
       {/* Featured Artists Strip */}
       {artists.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-extrabold text-[#1e1326]">Featured Artists</h2>
-            <Link href="/artists" className="text-xs font-bold text-pink-600 hover:underline">
+            <h2 className="text-base font-extrabold text-[#1b1124]">Featured Artists</h2>
+            <Link href="/artists" className="text-xs font-bold accent-text hover:underline">
               View all →
             </Link>
           </div>
@@ -91,18 +121,21 @@ export default function HomePage() {
               <Link
                 key={a.id}
                 href={`/artist/${a.store_slug}`}
-                className="sakura-card flex items-center gap-3 rounded-2xl px-4 py-3 shrink-0 min-w-[210px]"
+                className="sakura-card flex items-center gap-3 rounded-2xl px-4 py-3 shrink-0 min-w-[220px]"
               >
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-pink-200 to-purple-200 text-lg font-bold text-pink-700 overflow-hidden shrink-0">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-sm font-extrabold accent-text shadow-sm overflow-hidden shrink-0 border border-white">
                   {a.avatar_url?.startsWith("http") ? (
                     <img src={a.avatar_url} alt={a.store_name} className="h-full w-full object-cover" />
                   ) : (
-                    <span>{a.avatar_url || "🌸"}</span>
+                    <span>{(a.store_name || "A").slice(0, 2).toUpperCase()}</span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-[#1e1326]">{a.store_name}</div>
-                  <div className="truncate text-[11px] text-[#7c668a]">{a.specialty || "Fan-Art Creator"}</div>
+                  <div className="flex items-center gap-1">
+                    <span className="truncate text-sm font-bold text-[#1b1124]">{a.store_name}</span>
+                    <VerifiedStarIcon className="w-3.5 h-3.5 accent-text shrink-0" />
+                  </div>
+                  <div className="truncate text-[11px] text-[#655273]">{a.specialty || "Handmade Artist"}</div>
                 </div>
               </Link>
             ))}
@@ -117,10 +150,10 @@ export default function HomePage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search anime crafts, keychains, artists..."
+            placeholder="Search drawings, paintings, anime crafts, artists..."
             className="sakura-input w-full sm:max-w-sm rounded-full px-4 py-2.5 text-sm"
           />
-          <span className="text-xs font-semibold text-[#7c668a]">
+          <span className="text-xs font-semibold text-[#655273]">
             {filtered.length} {filtered.length === 1 ? "creation" : "creations"} live
           </span>
         </div>
@@ -133,7 +166,7 @@ export default function HomePage() {
               className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${
                 category === cat
                   ? "sakura-btn"
-                  : "border border-pink-200 bg-white/85 text-[#5b4668] hover:border-pink-400 hover:text-pink-600"
+                  : "border border-white/85 bg-white/70 text-[#544063] hover:bg-white"
               }`}
             >
               {cat}
@@ -141,19 +174,20 @@ export default function HomePage() {
           ))}
         </div>
 
-        {/* Creations Grid */}
         {loading ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-64 animate-pulse rounded-2xl bg-pink-100/60" />
+              <div key={n} className="h-64 animate-pulse rounded-2xl bg-white/60" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="sakura-card rounded-3xl p-10 text-center space-y-2">
-            <div className="text-3xl">🌸</div>
-            <p className="text-sm font-bold text-[#1e1326]">No creations in this category yet</p>
-            <p className="text-xs text-[#6b5876]">Be the first artist to publish a live-captured craft or free gift drop.</p>
-            <Link href="/creator/login" className="sakura-btn inline-block mt-2 rounded-full px-5 py-2 text-xs font-bold">
+          <div className="sakura-card rounded-3xl p-10 text-center space-y-3">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/90 accent-text shadow-sm">
+              <SparkleIcon className="w-6 h-6" />
+            </div>
+            <p className="text-sm font-extrabold text-[#1b1124]">No creations in this category yet</p>
+            <p className="text-xs text-[#655273]">Be the first artist to publish a live-captured handmade craft, drawing, or painting.</p>
+            <Link href="/creator/login" className="sakura-btn inline-block mt-1 rounded-full px-5 py-2 text-xs font-bold">
               Upload Creation
             </Link>
           </div>
@@ -169,7 +203,7 @@ export default function HomePage() {
                   href={`/product/${p.slug}`}
                   className="sakura-card group overflow-hidden rounded-2xl flex flex-col"
                 >
-                  <div className="relative aspect-square w-full bg-pink-50 overflow-hidden">
+                  <div className="relative aspect-square w-full bg-white/60 overflow-hidden">
                     {thumb ? (
                       <img
                         src={thumb}
@@ -178,26 +212,28 @@ export default function HomePage() {
                         className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center text-3xl">🌸</div>
+                      <div className="flex h-full items-center justify-center accent-text">
+                        <SparkleIcon className="w-8 h-8 opacity-40" />
+                      </div>
                     )}
-                    <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-extrabold text-pink-600 shadow-sm">
-                      {isGift ? "🎁 Free Gift" : isShowcase ? "✦ Showcase" : p.category || "Fan-Made"}
+                    <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-white/90 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-extrabold accent-text shadow-sm">
+                      {isGift ? <><GiftIcon className="w-3 h-3" /> Free Gift</> : isShowcase ? "Showcase" : p.category || "Handmade"}
                     </span>
                   </div>
-                  <div className="p-3 flex flex-col flex-1 justify-between gap-2">
+                  <div className="p-3.5 flex flex-col flex-1 justify-between gap-2">
                     <div>
-                      <h3 className="line-clamp-1 text-sm font-bold text-[#1e1326] group-hover:text-pink-600 transition">
-                        {p.title}
-                      </h3>
-                      <p className="truncate text-[11px] text-[#7c668a]">
+                      <h3 className="line-clamp-1 text-sm font-bold text-[#1b1124]">{p.title}</h3>
+                      <p className="truncate text-[11px] text-[#655273]">
                         by {p.sellers?.store_name || "Indie Artist"}
                       </p>
                     </div>
                     <div className="flex items-center justify-between pt-1">
-                      <span className="text-sm font-extrabold text-pink-600">
+                      <span className="text-sm font-extrabold accent-text">
                         {isGift ? "₹0 + Delivery" : isShowcase ? "Portfolio" : `₹${p.seller_price}`}
                       </span>
-                      <span className="text-[11px] font-semibold text-[#7c668a]">♥ {p.likes_count || 0}</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#655273]">
+                        <HeartIcon className="w-3.5 h-3.5 accent-text" /> {p.likes_count || 0}
+                      </span>
                     </div>
                   </div>
                 </Link>

@@ -22,3 +22,5 @@ export function validateCleanText(text: string): { valid: boolean; reason?: stri
 }
 
 export function validateNoExternalContact(text: string): { ok: boolean; reason?: string } { const r = validateCleanText(text); return { ok: r.valid, reason: r.reason }; }
+
+export function validateNoExternalContact(text: string): { ok: boolean; reason?: string } { const r = validateCleanText(text); return { ok: r.valid, reason: r.reason }; }

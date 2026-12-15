@@ -6,17 +6,24 @@ import ProductActions from "./ProductActions";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { data: product } = await supabase
     .from("products")
-    .select("title, description, media_urls, seller_price")
+    .select("title, description, media_urls, seller_price, listing_mode")
     .eq("slug", (await params).slug)
     .single();
 
-  if (!product) return { title: "Product Not Found" };
+  if (!product) return { title: "Creation Not Found | WishCraft" };
+
+  const priceLabel =
+    product.listing_mode === "free_gift"
+      ? "Free Gift Drop"
+      : product.listing_mode === "showcase"
+      ? "Portfolio Showcase"
+      : `₹${product.seller_price}`;
 
   return {
-    title: `${product.title} — ₹${product.seller_price} | WishCraft`,
-    description: product.description || product.title,
+    title: `${product.title} — ${priceLabel} | WishCraft`,
+    description: product.description || "Handmade anime & gacha fan-art craft on WishCraft",
     openGraph: {
-      title: `${product.title} — ₹${product.seller_price}`,
+      title: `${product.title} — ${priceLabel}`,
       description: product.description || "Handmade craft on WishCraft",
       images: product.media_urls?.[0] ? [product.media_urls[0]] : [],
     },
@@ -26,84 +33,109 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { data: product } = await supabase
     .from("products")
-    .select("*, sellers(id, store_name, store_slug, pickup_pincode)")
+    .select("*, sellers(id, store_name, store_slug, pickup_pincode, avatar_url, specialty)")
     .eq("slug", (await params).slug)
-    .eq("status", "approved")
     .single();
 
   if (!product) {
-    return <div className="p-8 text-center text-slate-400">Product not found or pending approval.</div>;
+    return (
+      <div className="sakura-card rounded-3xl p-10 text-center space-y-2">
+        <div className="text-3xl">🌸</div>
+        <h1 className="text-lg font-extrabold">Creation not found</h1>
+        <Link href="/" className="sakura-btn inline-block rounded-full px-5 py-2 text-xs font-bold">
+          Back to Drops
+        </Link>
+      </div>
+    );
   }
 
-  const { count: likeCount } = await supabase
-    .from("product_likes")
-    .select("*", { count: "exact", head: true })
-    .eq("product_id", product.id);
+  const isGift = product.listing_mode === "free_gift" || Number(product.seller_price) === 0;
+  const isShowcase = product.listing_mode === "showcase";
 
-  // Google Images & Shopping Product Schema (JSON-LD)
   const jsonLd = {
-    "@context": "https://schema.org/",
+    "@context": "https://schema.org",
     "@type": "Product",
     name: product.title,
     image: product.media_urls || [],
-    description: product.description || product.title,
+    description: product.description,
     offers: {
       "@type": "Offer",
       priceCurrency: "INR",
-      price: product.seller_price,
-      availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      price: isGift ? 0 : product.seller_price,
+      availability: product.stock_qty > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     },
   };
 
   return (
-    <div className="grid gap-8 md:grid-cols-2">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <div className="space-y-3">
-        {(product.media_urls || []).map((url: string, idx: number) =>
-          url.endsWith(".webm") || url.endsWith(".mp4") ? (
-            <video key={idx} src={url} controls className="w-full rounded-xl border border-slate-800" />
-          ) : (
-            <img
-              key={idx}
-              src={url}
-              alt={`${product.title} handmade craft photo ${idx + 1}`}
-              width={800}
-              height={800}
-              className="w-full rounded-xl border border-slate-800 object-cover"
-            />
-          )
+    <div className="grid md:grid-cols-2 gap-8 items-start">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+
+      {/* Media Gallery */}
+      <div className="sakura-card overflow-hidden rounded-3xl bg-white">
+        {product.media_urls?.[0] ? (
+          <img
+            src={product.media_urls[0]}
+            alt={`${product.title} handmade craft`}
+            className="aspect-square w-full object-cover"
+          />
+        ) : (
+          <div className="aspect-square flex items-center justify-center text-5xl bg-pink-50">🌸</div>
         )}
       </div>
 
-      <div className="space-y-4">
-        <span className="inline-block rounded-full bg-violet-600/20 px-3 py-1 text-xs font-semibold text-violet-300">
-          {product.listing_type === "auction" ? "Limited Live Auction" : "Direct Buy"}
-        </span>
-        <h1 className="text-2xl font-bold text-white">{product.title}</h1>
-        <p className="text-3xl font-bold text-violet-400">₹{product.seller_price}</p>
-        <p className="text-sm leading-relaxed text-slate-300">{product.description}</p>
+      {/* Details & Actions */}
+      <div className="sakura-card rounded-3xl p-6 space-y-5">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-pink-100 px-3 py-0.5 text-[11px] font-extrabold text-pink-600">
+              {product.category || "Anime & Gacha"}
+            </span>
+            {isGift && (
+              <span className="rounded-full bg-purple-100 px-3 py-0.5 text-[11px] font-extrabold text-purple-700">
+                🎁 Free Gift Drop
+              </span>
+            )}
+            {isShowcase && (
+              <span className="rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-extrabold text-amber-700">
+                ✦ Portfolio Showcase
+              </span>
+            )}
+          </div>
+          <h1 className="text-2xl font-extrabold text-[#1e1326]">{product.title}</h1>
+          <div className="text-2xl font-extrabold text-pink-600">
+            {isGift ? "₹0" : isShowcase ? "Showcase Only" : `₹${product.seller_price}`}
+            {isGift && <span className="ml-2 text-xs font-semibold text-[#6b5876]">(+ Delivery & Handling)</span>}
+          </div>
+        </div>
 
+        {/* Artist Card */}
         {product.sellers && (
           <Link
-            href={`/store/${product.sellers.store_slug}`}
-            className="block rounded-xl border border-slate-800 bg-slate-900 p-3 hover:border-violet-500"
+            href={`/artist/${product.sellers.store_slug}`}
+            className="flex items-center justify-between rounded-2xl border border-pink-100 bg-pink-50/50 p-3 hover:border-pink-300 transition"
           >
-            <p className="text-xs text-slate-400">Verified Seller Store</p>
-            <p className="font-semibold text-white">{product.sellers.store_name} →</p>
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg shadow-sm">
+                {product.sellers.avatar_url || "🌸"}
+              </span>
+              <div>
+                <div className="text-sm font-extrabold text-[#1e1326]">{product.sellers.store_name}</div>
+                <div className="text-[11px] text-[#7c668a]">{product.sellers.specialty || "Verified Artist"}</div>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-pink-600">Portfolio →</span>
           </Link>
         )}
+
+        <p className="text-sm leading-relaxed text-[#4d3b59]">{product.description}</p>
 
         <ProductActions
           productId={product.id}
           title={product.title}
-          initialLikes={likeCount || 0}
-          sellerPrice={Number(product.seller_price)}
-          weightGrams={product.weight_grams}
+          initialLikes={product.likes_count || 0}
+          sellerPrice={Number(product.seller_price || 0)}
           pickupPincode={product.sellers?.pickup_pincode || "492001"}
-          listingType={product.listing_type}
+          listingMode={product.listing_mode || (isGift ? "free_gift" : "paid")}
         />
       </div>
     </div>

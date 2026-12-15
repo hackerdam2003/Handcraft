@@ -2,7 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --sakura-bg: #fff6fa;
+  --sakura-ink: #1e1326;
+  --sakura-pink: #ff5c93;
+  --sakura-rose: #ff8fb8;
+  --sakura-lavender: #a78bfa;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: #020617;
-  color: #f8fafc;
+  background: radial-gradient(circle at top left, #ffe6f1 0%, #fff6fa 42%, #f6f0ff 100%);
+  color: var(--sakura-ink);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sakura-card {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 143, 184, 0.28);
+  box-shadow: 0 8px 28px rgba(255, 92, 147, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.sakura-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 36px rgba(255, 92, 147, 0.14);
+  border-color: rgba(255, 92, 147, 0.45);
+}
+
+.sakura-btn {
+  background: linear-gradient(135deg, #ff5c93 0%, #ff85b3 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(255, 92, 147, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.sakura-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(255, 92, 147, 0.36);
+}
+
+.sakura-btn:active {
+  transform: scale(0.98);
+}
+
+.sakura-input {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #f5d0e0;
+  color: #1e1326;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sakura-input:focus {
+  outline: none;
+  border-color: #ff5c93;
+  box-shadow: 0 0 0 3px rgba(255, 92, 147, 0.14);
 }

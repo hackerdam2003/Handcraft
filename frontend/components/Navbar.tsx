@@ -9,6 +9,7 @@ export default function Navbar() {
   const [user, setUser] = useState<any>(null);
   const [role, setRole] = useState<string>("customer");
   const [displayName, setDisplayName] = useState<string>("");
+  const [avatar, setAvatar] = useState<string>("");
   const [artistSlug, setArtistSlug] = useState<string>("");
   const [bagItems, setBagItems] = useState<BagItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -24,18 +25,42 @@ export default function Navbar() {
       if (!u) {
         setRole("customer");
         setDisplayName("");
+        setAvatar("");
         setArtistSlug("");
         return;
       }
-      const { data: row } = await supabase
+
+      const fallbackName =
+        u.user_metadata?.full_name ||
+        u.user_metadata?.name ||
+        u.email?.split("@")[0] ||
+        "Member";
+
+      let { data: row } = await supabase
         .from("users")
-        .select("full_name, role")
+        .select("full_name, role, avatar_url")
         .eq("id", u.id)
         .maybeSingle();
 
+      // Auto-create public.users profile row if missing (e.g. first Google OAuth sign-in)
+      if (!row) {
+        const { data: created } = await supabase
+          .from("users")
+          .upsert({
+            id: u.id,
+            email: u.email,
+            full_name: fallbackName,
+            role: "customer",
+          })
+          .select("full_name, role, avatar_url")
+          .maybeSingle();
+        row = created;
+      }
+
       const r = row?.role || "customer";
       setRole(r);
-      setDisplayName(row?.full_name || u.email?.split("@")[0] || "Member");
+      setDisplayName(row?.full_name || fallbackName);
+      setAvatar(row?.avatar_url || "");
 
       if (r === "seller") {
         const { data: s } = await supabase
@@ -44,6 +69,8 @@ export default function Navbar() {
           .eq("user_id", u.id)
           .maybeSingle();
         setArtistSlug(s?.store_slug || "");
+      } else {
+        setArtistSlug("");
       }
     }
 
@@ -75,18 +102,16 @@ export default function Navbar() {
 
   const bagCount = bagItems.reduce((s, x) => s + x.qty, 0);
   const bagSubtotal = bagItems.reduce((s, x) => s + x.price * x.qty, 0);
+  const initials = (displayName || "U").slice(0, 2).toUpperCase();
 
   return (
     <>
-      {/* Cute Top Pill Strip */}
       <div className="bg-[#ffe8f1] text-center py-1.5 px-3 text-[11px] font-extrabold text-[#9d174d] tracking-wide">
         ✦ Handmade Crafts, Drawings & Free Gift Drops ✦
       </div>
 
-      {/* Main Cute Header */}
       <header className="ios-glass-bar sticky top-0 z-40">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-          {/* Cute Bubble-Pill Logo */}
           <Link href="/" className="flex items-center gap-2 shrink-0">
             <span className="sakura-btn flex h-8 w-8 items-center justify-center rounded-full">
               <SparkleIcon className="w-4 h-4 text-white" />
@@ -96,15 +121,28 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Right Header Icons */}
           <div className="flex items-center gap-2">
-            <Link
-              href={user ? (role === "seller" ? "/creator" : "/profile") : "/login"}
-              aria-label="Account"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#f1e6ee] bg-white text-[#1b1421] hover:border-pink-300 transition"
-            >
-              <UserIcon className="w-4 h-4" />
-            </Link>
+            {user ? (
+              <Link
+                href={role === "seller" ? "/creator" : "/profile"}
+                aria-label="My Profile"
+                className="relative flex items-center gap-2 rounded-full border border-pink-200 bg-[#fff0f6] pl-1 pr-3 py-1 text-xs font-extrabold text-[#1b1421] hover:border-pink-400 transition"
+              >
+                <span className="sakura-btn flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black">
+                  {avatar && avatar.length <= 2 ? avatar : initials}
+                </span>
+                <span className="max-w-[78px] truncate">{displayName}</span>
+                <span className="absolute -top-0.5 left-6 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                aria-label="Sign In"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#f1e6ee] bg-white text-[#1b1421] hover:border-pink-300 transition"
+              >
+                <UserIcon className="w-4 h-4" />
+              </Link>
+            )}
 
             <Link
               href="/artists"
@@ -140,7 +178,7 @@ export default function Navbar() {
         </div>
       </header>
 
-      {/* Slide-Out My Bag Drawer (Clean, Cute, No Empty ₹0 Checkout!) */}
+      {/* Slide-Out My Bag Drawer */}
       {bagOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div className="fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setBagOpen(false)} />
@@ -149,7 +187,9 @@ export default function Navbar() {
               <div>
                 <h2 className="text-base font-black accent-text">My Bag</h2>
                 {bagCount > 0 && (
-                  <p className="text-[11px] text-[#6c6178]">Subtotal ({bagCount} items): <strong>₹{bagSubtotal}</strong></p>
+                  <p className="text-[11px] text-[#6c6178]">
+                    Subtotal ({bagCount} items): <strong>₹{bagSubtotal}</strong>
+                  </p>
                 )}
               </div>
               <button
@@ -237,11 +277,12 @@ export default function Navbar() {
               {user ? (
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="sakura-btn flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold shrink-0">
-                    {(displayName || "U").slice(0, 2).toUpperCase()}
+                    {avatar && avatar.length <= 2 ? avatar : initials}
                   </div>
                   <div className="min-w-0">
                     <div className="truncate text-sm font-extrabold text-[#1b1421]">{displayName}</div>
-                    <div className="truncate text-[11px] font-bold accent-text">
+                    <div className="truncate text-[11px] text-[#6c6178]">{user.email}</div>
+                    <div className="truncate text-[10px] font-extrabold accent-text">
                       {role === "seller" ? "Artist / Creator" : "Fan Account"}
                     </div>
                   </div>
@@ -284,15 +325,15 @@ export default function Navbar() {
                     <Link href={`/artist/${artistSlug}`} onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Public Portfolio</Link>
                   )}
                   <Link href="/" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Explore Drops</Link>
-                  <Link href="/orders" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Orders</Link>
+                  <Link href="/orders" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Orders & Addresses</Link>
                   <Link href="/profile" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Settings (Phone & GPS)</Link>
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <Link href="/profile" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Profile</Link>
-                  <Link href="/orders" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Order History</Link>
+                  <Link href="/profile" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Profile & Saved Address</Link>
+                  <Link href="/orders" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Order History & Tracking</Link>
                   <Link href="/bag" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Bag ({bagCount})</Link>
-                  <Link href="/profile" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Settings (Phone & GPS)</Link>
+                  <Link href="/artists" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Artists</Link>
                   <div className="pt-2">
                     <Link href="/creator/login" onClick={() => setDrawerOpen(false)} className="block rounded-2xl border border-pink-200 bg-[#fff0f6] px-3.5 py-2.5 text-xs font-extrabold accent-text">
                       Artist Portal →

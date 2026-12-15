@@ -30,13 +30,23 @@ export default function CreatorLoginPage() {
     setMsg("");
     try {
       if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const cleanName = artistName.trim() || email.split("@")[0];
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: cleanName } },
+        });
         if (error) throw error;
+        if (!data.session) {
+          setMsg("Account created! Please check your email inbox to confirm, then sign in.");
+          setMode("login");
+          return;
+        }
         if (data.user) {
           await supabase.from("users").upsert({
             id: data.user.id,
             email,
-            full_name: artistName || email.split("@")[0],
+            full_name: cleanName,
             role: "seller",
           });
         }

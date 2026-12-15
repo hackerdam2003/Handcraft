@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
@@ -16,7 +17,7 @@ export default function SellerStorePage() { const params = useParams();
       const { data: s } = await supabase
         .from("sellers")
         .select("*")
-        .eq("store_slug", String(String(params.slug)))
+        .eq("store_slug", String(String(String(params.slug))))
         .eq("kyc_status", "approved")
         .single();
       if (!s) return;
@@ -46,7 +47,7 @@ export default function SellerStorePage() { const params = useParams();
       }
     }
     load();
-  }, [String(String(params.slug))]);
+  }, [String(String(String(params.slug)))]);
 
   const toggleFollow = async () => {
     const { data: auth } = await supabase.auth.getUser();

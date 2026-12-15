@@ -3,11 +3,11 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ProductActions from "./ProductActions";
 
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { data: product } = await supabase
     .from("products")
     .select("title, description, media_urls, seller_price")
-    .eq("slug", params.slug)
+    .eq("slug", (await params).slug)
     .single();
 
   if (!product) return { title: "Product Not Found" };
@@ -23,11 +23,11 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export default async function ProductDetailPage({ params }: { params: { slug: string } }) {
+export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { data: product } = await supabase
     .from("products")
     .select("*, sellers(id, store_name, store_slug, pickup_pincode)")
-    .eq("slug", params.slug)
+    .eq("slug", (await params).slug)
     .eq("status", "approved")
     .single();
 

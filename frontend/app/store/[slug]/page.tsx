@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
-export default function SellerStorePage({ params }: { params: { slug: string } }) {
+export default function SellerStorePage() { const params = useParams();
   const [seller, setSeller] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
   const [followers, setFollowers] = useState(0);
@@ -14,7 +15,7 @@ export default function SellerStorePage({ params }: { params: { slug: string } }
       const { data: s } = await supabase
         .from("sellers")
         .select("*")
-        .eq("store_slug", params.slug)
+        .eq("store_slug", String(params.slug))
         .eq("kyc_status", "approved")
         .single();
       if (!s) return;
@@ -44,7 +45,7 @@ export default function SellerStorePage({ params }: { params: { slug: string } }
       }
     }
     load();
-  }, [params.slug]);
+  }, [String(params.slug)]);
 
   const toggleFollow = async () => {
     const { data: auth } = await supabase.auth.getUser();

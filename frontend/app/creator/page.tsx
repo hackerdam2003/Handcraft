@@ -35,6 +35,11 @@ export default function CreatorStudioPage() {
   const [listingMode, setListingMode] = useState<"paid" | "free_gift" | "showcase">("paid");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("1");
+  const [materials, setMaterials] = useState("");
+  const [dimensions, setDimensions] = useState("");
+  const [dispatchDays, setDispatchDays] = useState("3");
+  const [weightGrams, setWeightGrams] = useState("250");
+  const [careInstructions, setCareInstructions] = useState("");
   const [mediaUrls, setMediaUrls] = useState<string[]>([]);
   const [uploadMsg, setUploadMsg] = useState("");
   const [saving, setSaving] = useState(false);
@@ -498,7 +503,62 @@ export default function CreatorStudioPage() {
             />
           </div>
 
-          <LiveCameraCapture onUploaded={(url) => setMediaUrls((prev) => [...prev, url])} />
+          <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-4 space-y-3">
+                <div className="text-xs font-black text-[#1b1421]">Craft Specifications (Shown on Product Page)</div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#544063] mb-1">Materials Used</label>
+                    <input
+                      value={materials}
+                      onChange={(e) => setMaterials(e.target.value)}
+                      placeholder="e.g. Acrylic on 300gsm paper, Polymer clay"
+                      className="sakura-input w-full rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#544063] mb-1">Size / Dimensions</label>
+                    <input
+                      value={dimensions}
+                      onChange={(e) => setDimensions(e.target.value)}
+                      placeholder="e.g. A4 (21×30 cm) or 8 cm keychain"
+                      className="sakura-input w-full rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#544063] mb-1">Dispatch Time (Days)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={dispatchDays}
+                      onChange={(e) => setDispatchDays(e.target.value)}
+                      className="sakura-input w-full rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#544063] mb-1">Approx. Weight (Grams)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={10000}
+                      value={weightGrams}
+                      onChange={(e) => setWeightGrams(e.target.value)}
+                      className="sakura-input w-full rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#544063] mb-1">Handmade Care Instructions</label>
+                  <input
+                    value={careInstructions}
+                    onChange={(e) => setCareInstructions(e.target.value)}
+                    placeholder="e.g. Keep away from direct water; wipe gently with dry cloth"
+                    className="sakura-input w-full rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <LiveCameraCapture onUploaded={(url) => setMediaUrls((prev) => [...prev, url])} />
 
           {mediaUrls.length > 0 && (
             <div className="flex flex-wrap gap-2">

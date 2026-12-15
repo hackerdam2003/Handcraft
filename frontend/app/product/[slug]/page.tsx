@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { data: product } = await supabase
     .from("products")
-    .select("*, sellers(id, store_name, store_slug, pickup_pincode, specialty)")
+    .select("*, sellers(id, store_name, store_slug, pickup_pincode, specialty, kyc_status)")
     .eq("slug", (await params).slug)
     .single();
 
@@ -44,6 +44,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   const isGift = product.listing_mode === "free_gift" || Number(product.seller_price) === 0;
   const isShowcase = product.listing_mode === "showcase";
+  const specs = [
+    { label: "Materials", value: product.materials },
+    { label: "Size / Dimensions", value: product.dimensions },
+    { label: "Dispatch Time", value: product.dispatch_days ? `${product.dispatch_days} days` : null },
+    { label: "Approx. Weight", value: product.weight_grams ? `${product.weight_grams} g` : null },
+  ].filter((s) => s.value);
 
   return (
     <div className="space-y-6">
@@ -66,14 +72,44 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               className="flex items-center justify-between rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] px-4 py-3 hover:border-pink-300 transition"
             >
               <div>
-                <div className="text-xs font-extrabold text-[#1b1421]">{product.sellers.store_name}</div>
-                <div className="text-[11px] text-[#6c6178]">{product.sellers.specialty || "Verified Artist"}</div>
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1b1421]">
+                  <span>{product.sellers.store_name}</span>
+                  {product.sellers.kyc_status === "approved" && (
+                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                      ✓ Verified
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-[#6c6178]">{product.sellers.specialty || "Indie Artist"}</div>
               </div>
               <span className="text-xs font-extrabold accent-text">View Portfolio →</span>
             </Link>
           )}
 
           <p className="text-sm leading-relaxed text-[#4a3e54]">{product.description}</p>
+
+          {/* Full Craft Specifications filled by the Artist */}
+          {(specs.length > 0 || product.care_instructions) && (
+            <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-4 space-y-2.5">
+              <h2 className="text-xs font-black uppercase tracking-wide text-[#6c6178]">Craft Details</h2>
+              {specs.length > 0 && (
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  {specs.map((s) => (
+                    <div key={s.label} className="rounded-xl bg-white border border-[#f1e6ee] p-2.5">
+                      <div className="text-[10px] font-bold text-[#8e8299]">{s.label}</div>
+                      <div className="font-extrabold text-[#1b1421] mt-0.5">{s.value}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {product.care_instructions && (
+                <div className="text-xs text-[#4a3e54]">
+                  <span className="font-extrabold text-[#1b1421]">Care Guide: </span>
+                  {product.care_instructions}
+                </div>
+              )}
+            </div>
+          )}
 
           <ProductActions
             productId={product.id}
@@ -90,7 +126,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      {/* Verified Buyer 1-Time Star Reviews Section */}
       <ProductReviews productId={product.id} slug={product.slug} />
     </div>
   );

@@ -26,7 +26,7 @@ function OrdersInner() {
   async function fetchOrders(userId: string) {
     const { data: list } = await supabase
       .from("orders")
-      .select("*, order_items(id, quantity, unit_price, product_id, products(id, title, slug, images))")
+      .select("*, order_items(id, quantity, unit_price, product_id, products(id, title, slug, media_urls))")
       .eq("buyer_id", userId)
       .order("created_at", { ascending: false });
     setOrders(list || []);
@@ -146,7 +146,7 @@ function OrdersInner() {
                   <div className="space-y-2">
                     {items.map((it: any) => {
                       const prod = it.products;
-                      const thumb = Array.isArray(prod?.images) ? prod.images[0] : null;
+                      const thumb = Array.isArray(prod?.media_urls) ? prod.media_urls[0] : null;
                       return (
                         <div key={it.id} className="flex items-center gap-3 rounded-2xl bg-[#fcf9fb] border border-[#f1e6ee] p-2.5">
                           <div className="h-12 w-12 rounded-xl bg-white overflow-hidden shrink-0 border border-[#f1e6ee]">

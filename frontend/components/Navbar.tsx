@@ -366,6 +366,7 @@ export default function Navbar() {
                 <Link href="/terms" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Terms & Conditions</Link>
                 <Link href="/ip-policy" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Community Art & IP Policy</Link>
                 <Link href="/privacy" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Privacy Policy</Link>
+                <Link href="/contact" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb] font-extrabold accent-text">Contact Us & Help</Link>
               </div>
             </div>
 

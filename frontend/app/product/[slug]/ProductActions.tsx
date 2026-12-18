@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { addToBag } from "@/lib/cart";
+import { addToBag, getBag } from "@/lib/cart";
 import { BagIcon, HeartIcon } from "@/components/Icons";
 
 const HANDLING_FEE = 29;
@@ -32,12 +32,19 @@ export default function ProductActions({
   const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(false);
   const [likeErr, setLikeErr] = useState("");
-  const [addedMsg, setAddedMsg] = useState("");
+  const [inBag, setInBag] = useState(false);
   const [pincode, setPincode] = useState("");
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [statusMsg, setStatusMsg] = useState("");
 
   const isOutOfStock = listingMode !== "showcase" && stockQty <= 0;
+
+  useEffect(() => {
+    const checkBag = () => setInBag(getBag().some((x) => x.id === productId));
+    checkBag();
+    window.addEventListener("wishcraft-bag-updated", checkBag);
+    return () => window.removeEventListener("wishcraft-bag-updated", checkBag);
+  }, [productId]);
 
   useEffect(() => {
     async function syncLikes() {
@@ -63,7 +70,7 @@ export default function ProductActions({
 
   function handleAddToBag() {
     if (isOutOfStock) return;
-    const res = addToBag({
+    addToBag({
       id: productId,
       slug,
       title,
@@ -74,8 +81,7 @@ export default function ProductActions({
       pickup_pincode: pickupPincode,
       stock_qty: stockQty,
     });
-    setAddedMsg(res.maxReached ? `Max ${stockQty} in Bag` : "Added ✓");
-    setTimeout(() => setAddedMsg(""), 1800);
+    setInBag(true);
   }
 
   async function handleBuyNow() {
@@ -168,25 +174,35 @@ export default function ProductActions({
 
       {listingMode !== "showcase" && (
         <>
-          <div className="grid grid-cols-2 gap-2.5">
+          {inBag && !isOutOfStock ? (
             <button
               type="button"
-              disabled={isOutOfStock}
-              onClick={handleAddToBag}
-              className="flex items-center justify-center gap-2 rounded-full border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <BagIcon className="w-4 h-4" />
-              <span>{isOutOfStock ? "Sold Out" : addedMsg || "Add to Bag"}</span>
-            </button>
-            <button
-              type="button"
-              disabled={isOutOfStock}
               onClick={handleBuyNow}
-              className="sakura-btn rounded-full py-3 text-xs font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
+              className="sakura-btn w-full rounded-full py-3.5 text-sm font-extrabold shadow-md"
             >
-              {isOutOfStock ? "Out of Stock" : listingMode === "free_gift" ? "Claim Free Gift" : "Buy Now"}
+              Proceed to Claim →
             </button>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isOutOfStock}
+                onClick={handleAddToBag}
+                className="flex items-center justify-center gap-2 rounded-full border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <BagIcon className="w-4 h-4" />
+                <span>{isOutOfStock ? "Collected Out" : listingMode === "free_gift" ? "Collect Gift" : "Collect Piece"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isOutOfStock}
+                onClick={handleBuyNow}
+                className="sakura-btn rounded-full py-3 text-xs font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                {isOutOfStock ? "Out of Stock" : listingMode === "free_gift" ? "Claim Free Gift" : "Claim Now"}
+              </button>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-3.5 space-y-2.5">
             <div className="flex gap-2">

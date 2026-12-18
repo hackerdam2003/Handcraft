@@ -12,7 +12,15 @@ export default function CreatorStudioPage() {
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [myItems, setMyItems] = useState<any[]>([]);
-  const [tab, setTab] = useState<"profile" | "upload" | "items">("profile");
+  const [tab, setTab] = useState<"profile" | "upload" | "items" | "support">("profile");
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [supName, setSupName] = useState("");
+  const [supEmail, setSupEmail] = useState("");
+  const [supPhone, setSupPhone] = useState("");
+  const [supSubject, setSupSubject] = useState("Order / Delivery Issue");
+  const [supMsg, setSupMsg] = useState("");
+  const [supStatus, setSupStatus] = useState("");
+  const [sendingTicket, setSendingTicket] = useState(false);
 
   // Profile & Private Pickup fields
   const [artistName, setArtistName] = useState("");
@@ -54,6 +62,14 @@ export default function CreatorStudioPage() {
         return;
       }
       setUser(auth.user);
+      setSupEmail(auth.user.email || "");
+      setSupName(auth.user.user_metadata?.full_name || "");
+      const { data: tList } = await supabase
+        .from("support_tickets")
+        .select("*")
+        .eq("user_id", auth.user.id)
+        .order("created_at", { ascending: false });
+      setTickets(tList || []);
 
       await supabase.from("users").upsert({
         id: auth.user.id,
@@ -76,6 +92,8 @@ export default function CreatorStudioPage() {
         setBio(s.bio || "");
         setAvatar(s.avatar_url || "🌸");
         setPhone(s.phone || "");
+        if (s.store_name) setSupName(s.store_name);
+        if (s.phone) setSupPhone(s.phone);
         setPickupAddress(s.pickup_address || "");
         setCity(s.city || "");
         setStateName(s.state || "");
@@ -240,6 +258,51 @@ export default function CreatorStudioPage() {
     }
   }
 
+  async function sendSupportTicket(e: React.FormEvent) {
+    e.preventDefault();
+    setSupStatus("");
+    if (!user || !supMsg.trim()) return;
+    const cleanPhone = supPhone.replace(/\D/g, "");
+    if (cleanPhone.length !== 10) {
+      setSupStatus("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    setSendingTicket(true);
+    try {
+      const { data, error } = await supabase
+        .from("support_tickets")
+        .insert({
+          user_id: user.id,
+          seller_id: profile?.id || null,
+          sender_role: "artist",
+          name: supName.trim() || artistName || "Artist",
+          email: supEmail.trim() || user.email,
+          phone: cleanPhone,
+          subject: supSubject,
+          message: supMsg.trim(),
+          status: "open",
+          user_read: true,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      setTickets((prev) => [data, ...prev]);
+      setSupMsg("");
+      setSupStatus("✓ Sent to Admin Inbox! You will receive a notification here once Admin replies.");
+    } catch (err: any) {
+      setSupStatus(err.message || "Could not send message.");
+    } finally {
+      setSendingTicket(false);
+    }
+  }
+
+  async function markTicketRead(ticketId: string) {
+    await supabase.from("support_tickets").update({ user_read: true }).eq("id", ticketId);
+    setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, user_read: true } : t)));
+  }
+
+  const unreadReplies = tickets.filter((t) => t.admin_reply && !t.user_read);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -257,11 +320,49 @@ export default function CreatorStudioPage() {
         )}
       </div>
 
+      {unreadReplies.length > 0 && (
+        <div className="rounded-3xl border border-emerald-300 bg-emerald-50 p-4 space-y-2.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-emerald-800">
+              🔔 New Update from WishCraft Admin ({unreadReplies.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setTab("support")}
+              className="text-[11px] font-extrabold text-emerald-700 underline"
+            >
+              Open Support Chat
+            </button>
+          </div>
+          {unreadReplies.map((t) => (
+            <div key={t.id} className="rounded-2xl bg-white border border-emerald-200 p-3 flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-0.5 text-xs">
+                <div className="font-extrabold text-[#1b1124]">
+                  {t.subject} —{" "}
+                  <span className="text-emerald-700">
+                    {t.status === "resolved" ? "✓ Problem Solved" : "Admin Replied"}
+                  </span>
+                </div>
+                <p className="text-[#4a3e54]">{t.admin_reply}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => markTicketRead(t.id)}
+                className="rounded-full bg-emerald-600 px-3 py-1 text-[10px] font-extrabold text-white shrink-0"
+              >
+                Got it ✓
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="flex gap-2 overflow-x-auto pb-1">
         {[
           ["profile", "1. Profile, Mobile & GPS"],
           ["upload", "2. Upload Creation"],
           ["items", `3. My Creations (${myItems.length})`],
+          ["support", unreadReplies.length > 0 ? `4. Support Chat (🔔 ${unreadReplies.length})` : "4. Support Chat"],
         ].map(([k, label]) => (
           <button
             key={k}
@@ -648,6 +749,117 @@ export default function CreatorStudioPage() {
               </div>
             ))
           )}
+        </div>
+      )}
+      {tab === "support" && (
+        <div className="grid lg:grid-cols-2 gap-5 items-start">
+          <form onSubmit={sendSupportTicket} className="sakura-card rounded-[2rem] p-5 sm:p-6 space-y-3.5">
+            <div>
+              <h2 className="text-base font-extrabold text-[#1b1124]">Direct Chat with Admin Support</h2>
+              <p className="text-xs text-[#655273]">Report any problem, complaint, or question. Admin will review your profile & reply directly here.</p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              <input
+                required
+                value={supName}
+                onChange={(e) => setSupName(e.target.value)}
+                placeholder="Your Name *"
+                className="sakura-input rounded-xl px-3.5 py-2 text-sm"
+              />
+              <input
+                required
+                type="email"
+                value={supEmail}
+                onChange={(e) => setSupEmail(e.target.value)}
+                placeholder="Your Email *"
+                className="sakura-input rounded-xl px-3.5 py-2 text-sm"
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              <input
+                required
+                maxLength={10}
+                value={supPhone}
+                onChange={(e) => setSupPhone(e.target.value.replace(/\D/g, ""))}
+                placeholder="10-digit Mobile Number *"
+                className="sakura-input rounded-xl px-3.5 py-2 text-sm"
+              />
+              <select
+                value={supSubject}
+                onChange={(e) => setSupSubject(e.target.value)}
+                className="sakura-input rounded-xl px-3.5 py-2 text-sm"
+              >
+                <option value="Order / Delivery Issue">Order / Delivery Issue</option>
+                <option value="Payout / Payment Query">Payout / Payment Query</option>
+                <option value="Creation Approval Help">Creation Approval Help</option>
+                <option value="Report Bug / Complaint">Report Bug / Complaint</option>
+                <option value="Other Help">Other Help</option>
+              </select>
+            </div>
+            <textarea
+              required
+              rows={4}
+              value={supMsg}
+              onChange={(e) => setSupMsg(e.target.value)}
+              placeholder="Write your problem or complaint clearly..."
+              className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+            />
+            {supStatus && (
+              <p className={`text-xs font-bold ${supStatus.startsWith("✓") ? "text-emerald-700" : "text-rose-600"}`}>
+                {supStatus}
+              </p>
+            )}
+            <button disabled={sendingTicket} className="sakura-btn rounded-full px-6 py-2.5 text-xs font-extrabold disabled:opacity-60">
+              {sendingTicket ? "Sending..." : "Send to Admin Support"}
+            </button>
+          </form>
+
+          <div className="sakura-card rounded-[2rem] p-5 sm:p-6 space-y-3">
+            <h2 className="text-base font-extrabold text-[#1b1124]">My Support Chat History ({tickets.length})</h2>
+            {tickets.length === 0 ? (
+              <p className="text-xs text-[#655273] py-6 text-center">No support requests yet. Use the form to message Admin anytime.</p>
+            ) : (
+              <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+                {tickets.map((t) => (
+                  <div key={t.id} className="rounded-2xl border border-[#f1e6ee] bg-white/90 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#1b1124]">{t.subject}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                          t.status === "resolved"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : t.status === "in_progress"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-pink-100 text-pink-700"
+                        }`}
+                      >
+                        {t.status === "resolved" ? "✓ Solved" : t.status === "in_progress" ? "In Progress" : "Pending"}
+                      </span>
+                    </div>
+                    <div className="ml-4 rounded-2xl rounded-tr-sm bg-[#fff0f6] border border-pink-100 p-2.5 text-xs text-[#2d2436]">
+                      <div className="text-[10px] font-bold accent-text mb-0.5">You • {new Date(t.created_at).toLocaleString()}</div>
+                      {t.message}
+                    </div>
+                    {t.admin_reply ? (
+                      <div className="mr-4 rounded-2xl rounded-tl-sm bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-950 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-extrabold text-emerald-800">Admin Support Reply</span>
+                          {!t.user_read && (
+                            <button type="button" onClick={() => markTicketRead(t.id)} className="text-[10px] font-extrabold text-emerald-700 underline">
+                              Mark Read
+                            </button>
+                          )}
+                        </div>
+                        <p>{t.admin_reply}</p>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] italic text-[#8e8299]">Waiting for Admin reply...</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

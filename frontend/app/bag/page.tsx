@@ -113,7 +113,7 @@ export default function BagPage() {
               <div className="text-xl font-extrabold text-[#18131d]">₹{subtotal}</div>
             </div>
             <button type="button" onClick={proceedToBuy} className="sakura-btn rounded-xl px-7 py-3 text-sm font-extrabold">
-              Proceed to Buy →
+              Proceed to Claim →
             </button>
           </div>
         </div>

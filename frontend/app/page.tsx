@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { CRAFT_CATEGORIES } from "@/lib/categories";
-import { addToBag } from "@/lib/cart";
+import { addToBag, getBag } from "@/lib/cart";
 import { BagIcon, HeartIcon, SearchIcon, VerifiedStarIcon } from "@/components/Icons";
 import ArtistAvatar from "@/components/ArtistAvatar";
 
@@ -14,8 +14,14 @@ export default function StoreHomePage() {
   const [category, setCategory] = useState<string>("All");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
-  const [addedId, setAddedId] = useState<string | null>(null);
-  const [maxId, setMaxId] = useState<string | null>(null);
+  const [bagIds, setBagIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const syncBag = () => setBagIds(new Set(getBag().map((x) => x.id)));
+    syncBag();
+    window.addEventListener("wishcraft-bag-updated", syncBag);
+    return () => window.removeEventListener("wishcraft-bag-updated", syncBag);
+  }, []);
 
   useEffect(() => {
     async function load() {
@@ -82,12 +88,23 @@ export default function StoreHomePage() {
     });
   }, [products, category, query]);
 
-  function handleQuickAdd(e: React.MouseEvent, p: any) {
+  async function handleCardAction(e: React.MouseEvent, p: any) {
     e.preventDefault();
     e.stopPropagation();
     const stock = Number(p.stock_qty ?? 1);
     if (stock <= 0) return;
-    const res = addToBag({
+
+    if (bagIds.has(p.id)) {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) {
+        window.location.href = `/login?next=${encodeURIComponent("/checkout")}`;
+        return;
+      }
+      window.location.href = "/checkout";
+      return;
+    }
+
+    addToBag({
       id: p.id,
       slug: p.slug,
       title: p.title,
@@ -98,13 +115,7 @@ export default function StoreHomePage() {
       pickup_pincode: p.sellers?.pickup_pincode || "492001",
       stock_qty: stock,
     });
-    if (res.maxReached) {
-      setMaxId(p.id);
-      setTimeout(() => setMaxId(null), 1500);
-    } else {
-      setAddedId(p.id);
-      setTimeout(() => setAddedId(null), 1200);
-    }
+    setBagIds((prev) => new Set(prev).add(p.id));
   }
 
   async function handleCardLike(e: React.MouseEvent, p: any) {
@@ -258,18 +269,22 @@ export default function StoreHomePage() {
                       <button
                         type="button"
                         disabled={outOfStock}
-                        onClick={(e) => handleQuickAdd(e, p)}
-                        className="w-full flex items-center justify-center gap-1.5 rounded-full border border-pink-200 bg-[#fff0f6] py-1.5 text-[11px] font-extrabold accent-text hover:bg-[#ffe0ee] transition disabled:opacity-45"
+                        onClick={(e) => handleCardAction(e, p)}
+                        className={`w-full flex items-center justify-center gap-1.5 rounded-full py-1.5 text-[11px] font-extrabold transition disabled:opacity-45 ${
+                          bagIds.has(p.id) && !outOfStock
+                            ? "sakura-btn shadow-sm"
+                            : "border border-pink-200 bg-[#fff0f6] accent-text hover:bg-[#ffe0ee]"
+                        }`}
                       >
-                        <BagIcon className="w-3.5 h-3.5" />
+                        {!bagIds.has(p.id) && <BagIcon className="w-3.5 h-3.5" />}
                         <span>
                           {outOfStock
-                            ? "Out of Stock"
-                            : maxId === p.id
-                            ? `Max ${stock} in Bag`
-                            : addedId === p.id
-                            ? "Added ✓"
-                            : "Add to Bag"}
+                            ? "Collected Out"
+                            : bagIds.has(p.id)
+                            ? "Claim Now →"
+                            : isGift
+                            ? "Collect Gift"
+                            : "Collect Piece"}
                         </span>
                       </button>
                     )}

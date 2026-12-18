@@ -256,7 +256,7 @@ export default function CheckoutPage() {
       </div>
 
       <div className="store-card rounded-3xl p-5 space-y-4">
-        <h2 className="text-base font-black text-[#1b1421]">Order Summary</h2>
+        <h2 className="text-base font-black text-[#1b1421]">Claim Summary</h2>
         <div className="space-y-2 text-xs text-[#4a3e54]">
           {items.map((x) => (
             <div key={x.id} className="flex justify-between gap-2">
@@ -283,7 +283,7 @@ export default function CheckoutPage() {
         </div>
         {msg && <p className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-bold text-rose-700">{msg}</p>}
         <button disabled={busy} className="sakura-btn w-full rounded-full py-3 text-sm font-extrabold disabled:opacity-60">
-          {busy ? "Placing Order..." : paymentMethod === "cod" ? `Confirm COD Order (₹${grandTotal})` : `Confirm Order (₹${grandTotal})`}
+          {busy ? "Placing Order..." : paymentMethod === "cod" ? `Confirm Claim • COD (₹${grandTotal})` : `Confirm Claim (₹${grandTotal})`}
         </button>
       </div>
     </form>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-type AdminTab = "overview" | "users" | "artists" | "products" | "orders" | "reviews";
+type AdminTab = "overview" | "inbox" | "users" | "artists" | "products" | "orders" | "reviews" | "settings";
 
 export default function StandaloneAdminConsole() {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -17,6 +17,16 @@ export default function StandaloneAdminConsole() {
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [siteSettings, setSiteSettings] = useState({
+    contact_email: "",
+    youtube_url: "",
+    instagram_url: "",
+    discord_url: "",
+    google_site_verification: "",
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
 
   // Inline Edit States
   const [editUser, setEditUser] = useState<any | null>(null);
@@ -31,18 +41,30 @@ export default function StandaloneAdminConsole() {
 
   async function loadAll() {
     setLoadingData(true);
-    const [uRes, sRes, pRes, oRes, rRes] = await Promise.all([
+    const [uRes, sRes, pRes, oRes, rRes, tRes, setRes] = await Promise.all([
       supabase.from("users").select("*").order("created_at", { ascending: false }),
       supabase.from("sellers").select("*").order("created_at", { ascending: false }),
       supabase.from("products").select("*, sellers(store_name, store_slug)").order("created_at", { ascending: false }),
       supabase.from("orders").select("*").order("created_at", { ascending: false }),
       supabase.from("product_reviews").select("*, products(title), users(full_name, email)").order("created_at", { ascending: false }),
+      supabase.from("support_tickets").select("*, sellers(store_name, store_slug, city, kyc_status)").order("created_at", { ascending: false }),
+      supabase.from("site_settings").select("*").eq("id", "main").maybeSingle(),
     ]);
     setUsers(uRes.data || []);
     setSellers(sRes.data || []);
     setProducts(pRes.data || []);
     setOrders(oRes.data || []);
     setReviews(rRes.data || []);
+    setTickets(tRes.data || []);
+    if (setRes.data) {
+      setSiteSettings({
+        contact_email: setRes.data.contact_email || "",
+        youtube_url: setRes.data.youtube_url || "",
+        instagram_url: setRes.data.instagram_url || "",
+        discord_url: setRes.data.discord_url || "",
+        google_site_verification: setRes.data.google_site_verification || "",
+      });
+    }
     setLoadingData(false);
   }
 
@@ -209,6 +231,59 @@ export default function StandaloneAdminConsole() {
     loadAll();
   }
 
+  // ---- SUPPORT INBOX ----
+  async function replyTicket(ticketId: string, nextStatus: "in_progress" | "resolved") {
+    const replyText = (replyDrafts[ticketId] || "").trim();
+    if (!replyText && nextStatus === "in_progress") {
+      return flash("Please write a reply message first.");
+    }
+    const finalReply = replyText || "Your issue has been reviewed and resolved by WishCraft Support.";
+    const { error } = await supabase
+      .from("support_tickets")
+      .update({
+        admin_reply: finalReply,
+        status: nextStatus,
+        replied_at: new Date().toISOString(),
+        user_read: false,
+      })
+      .eq("id", ticketId);
+    if (error) return flash(`Error: ${error.message}`);
+    setReplyDrafts((prev) => ({ ...prev, [ticketId]: "" }));
+    flash(nextStatus === "resolved" ? "✓ Reply sent & marked Solved! Creator notified." : "✓ Reply sent to user.");
+    loadAll();
+  }
+
+  async function deleteTicket(ticketId: string) {
+    if (!window.confirm("Delete this support ticket permanently?")) return;
+    const { error } = await supabase.from("support_tickets").delete().eq("id", ticketId);
+    if (error) return flash(`Error: ${error.message}`);
+    flash("✓ Ticket deleted.");
+    loadAll();
+  }
+
+  // ---- SITE SETTINGS (SOCIAL LINKS + GOOGLE SEARCH CONSOLE TAG) ----
+  async function saveSiteSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingSettings(true);
+    let cleanToken = siteSettings.google_site_verification.trim();
+    const match = cleanToken.match(/content=["']([^"']+)["']/i);
+    if (match && match[1]) cleanToken = match[1].trim();
+
+    const { error } = await supabase.from("site_settings").upsert({
+      id: "main",
+      contact_email: siteSettings.contact_email.trim() || null,
+      youtube_url: siteSettings.youtube_url.trim() || null,
+      instagram_url: siteSettings.instagram_url.trim() || null,
+      discord_url: siteSettings.discord_url.trim() || null,
+      google_site_verification: cleanToken || null,
+      updated_at: new Date().toISOString(),
+    });
+    setSavingSettings(false);
+    if (error) return flash(`Error: ${error.message}`);
+    setSiteSettings((s) => ({ ...s, google_site_verification: cleanToken }));
+    flash("✓ Footer social links & Google Search Console tag saved live!");
+  }
+
   const q = search.trim().toLowerCase();
   const filteredUsers = useMemo(
     () => users.filter((u) => !q || `${u.full_name} ${u.name} ${u.email} ${u.phone} ${u.role}`.toLowerCase().includes(q)),
@@ -245,13 +320,16 @@ export default function StandaloneAdminConsole() {
   const pendingProductsCount = products.filter((p) => p.status === "pending" || p.status === "pending_review").length;
   const totalRevenue = orders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
 
+  const openTicketsCount = tickets.filter((t) => t.status !== "resolved").length;
   const navItems: { id: AdminTab; label: string; count?: number }[] = [
     { id: "overview", label: "Overview" },
+    { id: "inbox", label: "✉ Support Inbox", count: openTicketsCount },
     { id: "users", label: "Users", count: users.length },
     { id: "artists", label: "Artists", count: sellers.length },
     { id: "products", label: "Creations", count: products.length },
     { id: "orders", label: "Orders", count: orders.length },
     { id: "reviews", label: "Reviews", count: reviews.length },
+    { id: "settings", label: "⚙ Footer & SEO" },
   ];
 
   return (
@@ -645,6 +723,168 @@ export default function StandaloneAdminConsole() {
               ))
             )}
           </div>
+        )}
+        {/* SUPPORT INBOX TAB */}
+        {tab === "inbox" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-black text-white">Support & Complaint Inbox ({tickets.length})</h2>
+              <span className="text-[11px] font-bold text-amber-300">{openTicketsCount} Open / Pending</span>
+            </div>
+            {tickets.length === 0 ? (
+              <div className="rounded-2xl border border-slate-800 bg-[#11182d] p-8 text-center text-xs text-slate-400">
+                No support requests or complaints in your inbox yet.
+              </div>
+            ) : (
+              tickets.map((t) => (
+                <div key={t.id} className="rounded-2xl border border-slate-800 bg-[#11182d] p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-black text-white">{t.subject}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          t.sender_role === "artist" ? "bg-indigo-500/20 text-indigo-300" : "bg-slate-700 text-slate-200"
+                        }`}>
+                          {t.sender_role || "fan"}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          t.status === "resolved" ? "bg-emerald-500/20 text-emerald-300" : t.status === "in_progress" ? "bg-amber-500/20 text-amber-300" : "bg-rose-500/20 text-rose-300"
+                        }`}>
+                          {t.status === "resolved" ? "✓ Solved" : t.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-300">
+                        <strong>{t.name}</strong> • {t.email} {t.phone ? `• 📞 ${t.phone}` : ""}
+                      </div>
+                      {t.sellers && (
+                        <div className="text-[11px] text-indigo-300">
+                          Artist Studio: <strong>{t.sellers.store_name}</strong> ({t.sellers.city || "India"} • KYC: {t.sellers.kyc_status})
+                        </div>
+                      )}
+                      <div className="text-[10px] text-slate-500">{new Date(t.created_at).toLocaleString()}</div>
+                    </div>
+                    <button onClick={() => deleteTicket(t.id)} className="rounded-lg bg-rose-600/80 px-3 py-1 text-[11px] font-extrabold text-white">
+                      Delete
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-800 bg-[#0b1020] p-3 text-xs text-slate-200 whitespace-pre-wrap">
+                    {t.message}
+                  </div>
+
+                  {t.admin_reply && (
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                      <div className="text-[10px] font-extrabold text-emerald-400 mb-0.5">Last Admin Reply:</div>
+                      {t.admin_reply}
+                    </div>
+                  )}
+
+                  <div className="space-y-2 pt-1">
+                    <textarea
+                      rows={2}
+                      value={replyDrafts[t.id] || ""}
+                      onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                      placeholder="Write your reply to the Artist / User (they will receive a notification)..."
+                      className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-400 focus:outline-none"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => replyTicket(t.id, "resolved")}
+                        className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-1.5 text-xs font-extrabold text-white"
+                      >
+                        ✓ Reply & Mark Solved (Notify User)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => replyTicket(t.id, "in_progress")}
+                        className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 text-xs font-extrabold text-white"
+                      >
+                        Send Reply (In Progress)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* FOOTER SOCIAL LINKS & GOOGLE SEARCH CONSOLE SEO TAB */}
+        {tab === "settings" && (
+          <form onSubmit={saveSiteSettings} className="max-w-2xl rounded-2xl border border-slate-800 bg-[#11182d] p-5 space-y-5">
+            <div>
+              <h2 className="text-sm font-black text-white">Footer Social Handles, Contact Gmail & Google Search Console</h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Links added here automatically appear in the website Footer and Contact Us page.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Official Contact Gmail / Email</label>
+                <input
+                  type="email"
+                  value={siteSettings.contact_email}
+                  onChange={(e) => setSiteSettings({ ...siteSettings, contact_email: e.target.value })}
+                  placeholder="support@gmail.com"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3.5 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">YouTube Channel URL</label>
+                <input
+                  type="url"
+                  value={siteSettings.youtube_url}
+                  onChange={(e) => setSiteSettings({ ...siteSettings, youtube_url: e.target.value })}
+                  placeholder="https://youtube.com/@yourchannel"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3.5 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Instagram Profile URL</label>
+                <input
+                  type="url"
+                  value={siteSettings.instagram_url}
+                  onChange={(e) => setSiteSettings({ ...siteSettings, instagram_url: e.target.value })}
+                  placeholder="https://instagram.com/yourhandle"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3.5 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Discord Server Invite URL</label>
+                <input
+                  type="url"
+                  value={siteSettings.discord_url}
+                  onChange={(e) => setSiteSettings({ ...siteSettings, discord_url: e.target.value })}
+                  placeholder="https://discord.gg/yourinvite"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3.5 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-800 pt-4 space-y-2">
+              <label className="block text-xs font-extrabold text-indigo-300">
+                Google Search Console Verification Tag (HTML Tag Method)
+              </label>
+              <p className="text-[11px] text-slate-400">
+                Paste either the full &lt;meta name=&quot;google-site-verification&quot; content=&quot;...&quot; /&gt; tag or just the code inside content=&quot;...&quot;. It automatically goes live on the main page &lt;head&gt;!
+              </p>
+              <input
+                value={siteSettings.google_site_verification}
+                onChange={(e) => setSiteSettings({ ...siteSettings, google_site_verification: e.target.value })}
+                placeholder='<meta name="google-site-verification" content="abc123..." />'
+                className="w-full rounded-xl border border-indigo-500/40 bg-[#0b1020] px-3.5 py-2.5 text-xs text-white font-mono"
+              />
+            </div>
+
+            <button
+              disabled={savingSettings}
+              className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-6 py-2.5 text-xs font-extrabold text-white disabled:opacity-60"
+            >
+              {savingSettings ? "Saving..." : "Save Footer & SEO Settings"}
+            </button>
+          </form>
         )}
       </main>
     </div>

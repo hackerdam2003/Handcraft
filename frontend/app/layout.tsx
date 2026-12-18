@@ -1,16 +1,34 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import AppShell from "@/components/AppShell";
+import { supabase } from "@/lib/supabase";
 
 export const viewport: Viewport = {
   colorScheme: "light",
   themeColor: "#ffffff",
 };
 
-export const metadata: Metadata = {
-  title: "WishCraft — Handmade Crafts, Drawings & Anime Art",
-  description: "Verified handmade crafts, drawings, paintings & free gift drops from indie artists.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let googleToken = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "";
+  try {
+    const { data } = await supabase
+      .from("site_settings")
+      .select("google_site_verification")
+      .eq("id", "main")
+      .maybeSingle();
+    if (data?.google_site_verification) {
+      googleToken = data.google_site_verification.trim();
+    }
+  } catch {
+    // Fallback gracefully if site_settings table is not yet created
+  }
+
+  return {
+    title: "WishCraft — Handmade Crafts, Drawings & Anime Art",
+    description: "Verified handmade crafts, drawings, paintings & free gift drops from indie artists.",
+    verification: googleToken ? { google: googleToken } : undefined,
+  };
+}
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

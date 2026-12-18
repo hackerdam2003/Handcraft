@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { BagItem, clearBag, getBag } from "@/lib/cart";
+import { BagItem, clearBag, getBag, syncBagStocks } from "@/lib/cart";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
 
 const DELIVERY_FEE = 79;
@@ -19,11 +19,31 @@ export default function CheckoutPage() {
   const [pincode, setPincode] = useState("");
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("cod");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setItems(getBag());
+    const initialBag = getBag();
+    setItems(initialBag);
+
+    // Sync live stock from Supabase so checkout never exceeds available pieces
+    if (initialBag.length > 0) {
+      supabase
+        .from("products")
+        .select("id, stock_qty")
+        .in("id", initialBag.map((x) => x.id))
+        .then(({ data }) => {
+          if (data) {
+            const map: Record<string, number> = {};
+            data.forEach((p: any) => {
+              map[p.id] = Number(p.stock_qty ?? 1);
+            });
+            setItems(syncBagStocks(map));
+          }
+        });
+    }
+
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) {
         window.location.href = `/login?next=${encodeURIComponent("/checkout")}`;
@@ -51,14 +71,41 @@ export default function CheckoutPage() {
     e.preventDefault();
     setMsg("");
     const cleanPhone = phone.replace(/\D/g, "");
+    const cleanPin = pincode.replace(/\D/g, "");
     if (cleanPhone.length !== 10) {
       setMsg("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (cleanPin.length !== 6) {
+      setMsg("Please enter a valid 6-digit delivery pincode.");
+      return;
+    }
+    if (paymentMethod === "online") {
+      setMsg("Online UPI / Card payment (Razorpay) is activating soon. Please select Cash on Delivery to confirm your order right now.");
       return;
     }
     if (items.length === 0) return;
 
     setBusy(true);
     try {
+      // Re-verify live stock right before placing order
+      const { data: liveProds } = await supabase
+        .from("products")
+        .select("id, title, stock_qty")
+        .in("id", items.map((x) => x.id));
+
+      if (liveProds) {
+        for (const item of items) {
+          const found = liveProds.find((p: any) => p.id === item.id);
+          const avail = Number(found?.stock_qty ?? 0);
+          if (avail < item.qty) {
+            setMsg(`Only ${avail} piece(s) left for "${item.title}". Please adjust your bag quantity.`);
+            setBusy(false);
+            return;
+          }
+        }
+      }
+
       await supabase.from("users").upsert({
         id: user.id,
         email: user.email,
@@ -67,7 +114,7 @@ export default function CheckoutPage() {
         address_line: address.trim(),
         city: city.trim(),
         state: stateName.trim(),
-        pincode: pincode.trim(),
+        pincode: cleanPin,
         gps_lat: gpsLat,
         gps_lng: gpsLng,
       });
@@ -80,22 +127,33 @@ export default function CheckoutPage() {
           shipping_charge: DELIVERY_FEE,
           platform_commission: HANDLING_FEE,
           total_amount: grandTotal,
-          shipping_address: { fullName, phone: cleanPhone, address, city, state: stateName, pincode, gpsLat, gpsLng },
-          status: "pending_payment",
+          delivery_pincode: cleanPin,
+          payment_method: paymentMethod,
+          shipping_address: {
+            fullName: fullName.trim(),
+            phone: cleanPhone,
+            address: address.trim(),
+            city: city.trim(),
+            state: stateName.trim(),
+            pincode: cleanPin,
+            gpsLat,
+            gpsLng,
+          },
+          status: "confirmed",
         })
         .select()
         .single();
 
       if (error) throw error;
 
-      // Save order_items so verified buyer star reviews & order details work!
       const lineItems = items.map((x) => ({
         order_id: order.id,
         product_id: x.id,
         quantity: x.qty,
         unit_price: x.price,
       }));
-      await supabase.from("order_items").insert(lineItems);
+      const { error: itemErr } = await supabase.from("order_items").insert(lineItems);
+      if (itemErr) console.warn("order_items insert warning:", itemErr.message);
 
       clearBag();
       window.location.href = `/orders?placed=${order.id}`;
@@ -119,33 +177,81 @@ export default function CheckoutPage() {
 
   return (
     <form onSubmit={placeOrder} className="mx-auto max-w-4xl grid lg:grid-cols-3 gap-5 items-start">
-      <div className="lg:col-span-2 store-card rounded-3xl p-5 space-y-4">
-        <h1 className="text-lg font-black text-[#1b1421]">Delivery Details</h1>
-        <div className="grid sm:grid-cols-2 gap-3">
-          <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" className="sakura-input rounded-xl px-3.5 py-2.5 text-sm" />
-          <input required maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} placeholder="10-digit Mobile Number" className="sakura-input rounded-xl px-3.5 py-2.5 text-sm" />
+      <div className="lg:col-span-2 space-y-5">
+        <div className="store-card rounded-3xl p-5 space-y-4">
+          <h1 className="text-lg font-black text-[#1b1421]">Delivery Details</h1>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" className="sakura-input rounded-xl px-3.5 py-2.5 text-sm" />
+            <input required maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} placeholder="10-digit Mobile Number" className="sakura-input rounded-xl px-3.5 py-2.5 text-sm" />
+          </div>
+
+          <GpsLocationPicker
+            lat={gpsLat}
+            lng={gpsLng}
+            label="Use Current GPS"
+            onDetected={(loc) => {
+              setGpsLat(loc.lat);
+              setGpsLng(loc.lng);
+              if (loc.address) setAddress(loc.address);
+              if (loc.city) setCity(loc.city);
+              if (loc.state) setStateName(loc.state);
+              if (loc.pincode) setPincode(loc.pincode);
+            }}
+          />
+
+          <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="House / Flat, Street, Landmark" className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm" />
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" className="sakura-input rounded-xl px-3 py-2 text-sm" />
+            <input required value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State" className="sakura-input rounded-xl px-3 py-2 text-sm" />
+            <input required maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))} placeholder="Pincode" className="sakura-input rounded-xl px-3 py-2 text-sm" />
+          </div>
         </div>
 
-        <GpsLocationPicker
-          lat={gpsLat}
-          lng={gpsLng}
-          label="Use Current GPS"
-          onDetected={(loc) => {
-            setGpsLat(loc.lat);
-            setGpsLng(loc.lng);
-            if (loc.address) setAddress(loc.address);
-            if (loc.city) setCity(loc.city);
-            if (loc.state) setStateName(loc.state);
-            if (loc.pincode) setPincode(loc.pincode);
-          }}
-        />
+        {/* Payment Method Selector */}
+        <div className="store-card rounded-3xl p-5 space-y-3">
+          <h2 className="text-base font-black text-[#1b1421]">Payment Method</h2>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => { setPaymentMethod("cod"); setMsg(""); }}
+              className={`rounded-2xl border p-3.5 text-left transition ${
+                paymentMethod === "cod"
+                  ? "border-pink-400 bg-[#fff0f6] ring-2 ring-pink-200"
+                  : "border-[#f1e6ee] bg-white hover:border-pink-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-[#1b1421]">💵 Cash on Delivery</span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                  Available
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-[#6c6178]">
+                Pay cash or UPI directly to the courier when your handmade order arrives.
+              </p>
+            </button>
 
-        <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="House / Flat, Street, Landmark" className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm" />
-
-        <div className="grid grid-cols-3 gap-2.5">
-          <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" className="sakura-input rounded-xl px-3 py-2 text-sm" />
-          <input required value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State" className="sakura-input rounded-xl px-3 py-2 text-sm" />
-          <input required maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))} placeholder="Pincode" className="sakura-input rounded-xl px-3 py-2 text-sm" />
+            <button
+              type="button"
+              onClick={() => setPaymentMethod("online")}
+              className={`rounded-2xl border p-3.5 text-left transition ${
+                paymentMethod === "online"
+                  ? "border-pink-400 bg-[#fff0f6] ring-2 ring-pink-200"
+                  : "border-[#f1e6ee] bg-white hover:border-pink-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-[#1b1421]">💳 UPI / Card / NetBanking</span>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                  Soon
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-[#6c6178]">
+                Razorpay instant checkout activating soon after KYC verification.
+              </p>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -166,14 +272,18 @@ export default function CheckoutPage() {
             <span>Platform & Handling</span>
             <span className="font-bold">₹{HANDLING_FEE}</span>
           </div>
+          <div className="flex justify-between">
+            <span>Payment Mode</span>
+            <span className="font-bold">{paymentMethod === "cod" ? "Cash on Delivery" : "Online (Soon)"}</span>
+          </div>
           <div className="border-t border-[#f1e6ee] pt-2 flex justify-between text-base font-black accent-text">
             <span>Total Payable</span>
             <span>₹{grandTotal}</span>
           </div>
         </div>
-        {msg && <p className="text-xs font-bold text-rose-600">{msg}</p>}
+        {msg && <p className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-bold text-rose-700">{msg}</p>}
         <button disabled={busy} className="sakura-btn w-full rounded-full py-3 text-sm font-extrabold disabled:opacity-60">
-          {busy ? "Placing Order..." : `Confirm Order (₹${grandTotal})`}
+          {busy ? "Placing Order..." : paymentMethod === "cod" ? `Confirm COD Order (₹${grandTotal})` : `Confirm Order (₹${grandTotal})`}
         </button>
       </div>
     </form>

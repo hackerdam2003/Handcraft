@@ -21,8 +21,20 @@ export const UPLOAD_CATEGORIES = [
   "Prints & Art",
 ] as const;
 
-
-export const PRESET_AVATARS = ["✦", "★", "♦", "●", "▲", "✿", "❀", "✧", "◈", "❖"];
+export const PRESET_AVATARS = [
+  "🌸",
+  "🎨",
+  "🐱",
+  "🦊",
+  "🐰",
+  "🦋",
+  "✨",
+  "🌙",
+  "🎀",
+  "🍓",
+  "🧸",
+  "🖌️",
+];
 
 export const THEME_PRESETS = [
   { id: "sakura", name: "Sakura Pink", accent: "#ff4f93", accent2: "#ff85b3", orb1: "#ffb3d1", orb2: "#d8b4fe", bg: "#fff5f9" },

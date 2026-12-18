@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { BagItem, getBag, removeFromBag, updateBagQty } from "@/lib/cart";
+import { BagItem, getBag, removeFromBag, syncBagStocks, updateBagQty } from "@/lib/cart";
 import { BagIcon, CloseIcon, HeartIcon, MenuIcon, SparkleIcon, UserIcon } from "./Icons";
 
 export default function Navbar() {
@@ -154,7 +154,19 @@ export default function Navbar() {
 
             <button
               type="button"
-              onClick={() => setBagOpen(true)}
+              onClick={() => {
+                setBagOpen(true);
+                const cur = getBag();
+                if (cur.length > 0) {
+                  supabase.from("products").select("id, stock_qty").in("id", cur.map((x) => x.id)).then(({ data }) => {
+                    if (data) {
+                      const map: Record<string, number> = {};
+                      data.forEach((p: any) => { map[p.id] = Number(p.stock_qty ?? 1); });
+                      setBagItems(syncBagStocks(map));
+                    }
+                  });
+                }
+              }}
               aria-label="My Bag"
               className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#f1e6ee] bg-white text-[#1b1421] hover:border-pink-300 transition"
             >
@@ -237,7 +249,15 @@ export default function Navbar() {
                       <div className="mt-1.5 flex items-center gap-2">
                         <button type="button" onClick={() => updateBagQty(item.id, -1)} className="h-6 w-6 rounded-full bg-[#fcf9fb] border border-[#f1e6ee] text-xs font-bold">-</button>
                         <span className="text-xs font-bold">{item.qty}</span>
-                        <button type="button" onClick={() => updateBagQty(item.id, 1)} className="h-6 w-6 rounded-full bg-[#fcf9fb] border border-[#f1e6ee] text-xs font-bold">+</button>
+                        <button
+                          type="button"
+                          disabled={item.qty >= Math.max(1, Number(item.stock_qty ?? 1))}
+                          onClick={() => updateBagQty(item.id, 1)}
+                          className="h-6 w-6 rounded-full bg-[#fcf9fb] border border-[#f1e6ee] text-xs font-bold disabled:opacity-35 disabled:cursor-not-allowed"
+                        >+</button>
+                        {item.qty >= Math.max(1, Number(item.stock_qty ?? 1)) && (
+                          <span className="text-[10px] font-bold text-amber-700">Max {Math.max(1, Number(item.stock_qty ?? 1))}</span>
+                        )}
                         <button type="button" onClick={() => removeFromBag(item.id)} className="ml-auto text-[10px] font-bold text-[#8e8299]">Remove</button>
                       </div>
                     </div>

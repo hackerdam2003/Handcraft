@@ -3,6 +3,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ProductMediaGallery from "@/components/ProductMediaGallery";
 import ProductReviews from "@/components/ProductReviews";
+import ArtistAvatar from "@/components/ArtistAvatar";
 import ProductActions from "./ProductActions";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { data: product } = await supabase
     .from("products")
-    .select("*, sellers(id, store_name, store_slug, pickup_pincode, specialty, kyc_status)")
+    .select("*, sellers(id, store_name, store_slug, pickup_pincode, specialty, kyc_status, avatar_url)")
     .eq("slug", (await params).slug)
     .single();
 
@@ -69,26 +70,32 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           {product.sellers && (
             <Link
               href={`/artist/${product.sellers.store_slug}`}
-              className="flex items-center justify-between rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] px-4 py-3 hover:border-pink-300 transition"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] px-4 py-3 hover:border-pink-300 transition"
             >
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1b1421]">
-                  <span>{product.sellers.store_name}</span>
-                  {product.sellers.kyc_status === "approved" && (
-                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                      ✓ Verified
-                    </span>
-                  )}
+              <div className="flex items-center gap-3 min-w-0">
+                <ArtistAvatar
+                  avatarUrl={product.sellers.avatar_url}
+                  name={product.sellers.store_name}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1b1421]">
+                    <span className="truncate">{product.sellers.store_name}</span>
+                    {product.sellers.kyc_status === "approved" && (
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700 shrink-0">
+                        ✓ Verified
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#6c6178] truncate">{product.sellers.specialty || "Indie Artist"}</div>
                 </div>
-                <div className="text-[11px] text-[#6c6178]">{product.sellers.specialty || "Indie Artist"}</div>
               </div>
-              <span className="text-xs font-extrabold accent-text">View Portfolio →</span>
+              <span className="text-xs font-extrabold accent-text shrink-0">View Portfolio →</span>
             </Link>
           )}
 
           <p className="text-sm leading-relaxed text-[#4a3e54]">{product.description}</p>
 
-          {/* Full Craft Specifications filled by the Artist */}
           {(specs.length > 0 || product.care_instructions) && (
             <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-4 space-y-2.5">
               <h2 className="text-xs font-black uppercase tracking-wide text-[#6c6178]">Craft Details</h2>

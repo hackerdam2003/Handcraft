@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import ArtistAvatar from "@/components/ArtistAvatar";
 
 export default function ArtistsDirectoryPage() {
   const [artists, setArtists] = useState<any[]>([]);
@@ -32,7 +33,7 @@ export default function ArtistsDirectoryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-[#1e1326]">Verified Artists & Creators</h1>
-          <p className="text-xs text-[#6b5876]">Follow your favorite anime & gacha craft creators and explore their portfolios.</p>
+          <p className="text-xs text-[#6b5876]">Follow your favorite handmade craft & art creators and explore their portfolios.</p>
         </div>
         <input
           type="search"
@@ -60,20 +61,14 @@ export default function ArtistsDirectoryPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((a) => (
             <Link key={a.id} href={`/artist/${a.store_slug}`} className="sakura-card rounded-2xl p-5 flex items-start gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-pink-200 to-purple-200 text-2xl shrink-0 overflow-hidden">
-                {a.avatar_url?.startsWith("http") ? (
-                  <img src={a.avatar_url} alt={a.store_name} className="h-full w-full object-cover" />
-                ) : (
-                  <span>{a.avatar_url || "🌸"}</span>
-                )}
-              </div>
+              <ArtistAvatar avatarUrl={a.avatar_url} name={a.store_name} size="lg" />
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5">
                   <h2 className="truncate font-extrabold text-[#1e1326]">{a.store_name}</h2>
                   <span className="text-xs text-pink-500">✦</span>
                 </div>
-                <p className="text-xs font-semibold text-pink-600">{a.specialty || "Anime & Gacha Crafts"}</p>
-                <p className="line-clamp-2 text-xs text-[#6b5876]">{a.bio || "Handmade fan-art creator on WishCraft."}</p>
+                <p className="text-xs font-semibold text-pink-600">{a.specialty || "Handmade Crafts & Art"}</p>
+                <p className="line-clamp-2 text-xs text-[#6b5876]">{a.bio || "Handmade craft creator on WishCraft."}</p>
               </div>
             </Link>
           ))}

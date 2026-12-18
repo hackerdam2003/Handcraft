@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BagItem, getBag, removeFromBag, updateBagQty } from "@/lib/cart";
+import { BagItem, getBag, removeFromBag, syncBagStocks, updateBagQty } from "@/lib/cart";
 import { supabase } from "@/lib/supabase";
 
 export default function BagPage() {
@@ -10,6 +10,24 @@ export default function BagPage() {
   useEffect(() => {
     const sync = () => setItems(getBag());
     sync();
+
+    const current = getBag();
+    if (current.length > 0) {
+      supabase
+        .from("products")
+        .select("id, stock_qty")
+        .in("id", current.map((x) => x.id))
+        .then(({ data }) => {
+          if (data) {
+            const map: Record<string, number> = {};
+            data.forEach((p: any) => {
+              map[p.id] = Number(p.stock_qty ?? 1);
+            });
+            setItems(syncBagStocks(map));
+          }
+        });
+    }
+
     window.addEventListener("wishcraft-bag-updated", sync);
     return () => window.removeEventListener("wishcraft-bag-updated", sync);
   }, []);
@@ -38,46 +56,56 @@ export default function BagPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => (
-            <div key={item.id} className="store-card rounded-2xl p-3.5 flex items-center gap-3.5">
-              <div className="h-16 w-16 rounded-xl bg-[#f5f0f6] overflow-hidden shrink-0">
-                {item.image && <img src={item.image} alt={item.title} className="h-full w-full object-cover" />}
-              </div>
-              <div className="min-w-0 flex-1">
-                <Link href={`/product/${item.slug}`} className="truncate block text-sm font-bold text-[#18131d]">
-                  {item.title}
-                </Link>
-                <div className="text-[11px] text-[#665c70]">by {item.artist_name}</div>
-                <div className="mt-1 text-sm font-extrabold accent-text">
-                  {item.price === 0 ? "₹0 (Free Gift)" : `₹${item.price}`}
+          {items.map((item) => {
+            const maxStock = Math.max(1, Number(item.stock_qty ?? 1));
+            const atMax = item.qty >= maxStock;
+            return (
+              <div key={item.id} className="store-card rounded-2xl p-3.5 flex items-center gap-3.5">
+                <div className="h-16 w-16 rounded-xl bg-[#f5f0f6] overflow-hidden shrink-0">
+                  {item.image && <img src={item.image} alt={item.title} className="h-full w-full object-cover" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <Link href={`/product/${item.slug}`} className="truncate block text-sm font-bold text-[#18131d]">
+                    {item.title}
+                  </Link>
+                  <div className="text-[11px] text-[#665c70]">by {item.artist_name}</div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-sm font-extrabold accent-text">
+                      {item.price === 0 ? "₹0 (Free Gift)" : `₹${item.price}`}
+                    </span>
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                      Stock: {maxStock}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateBagQty(item.id, -1)}
+                    className="h-7 w-7 rounded-lg border border-[#eee6ef] bg-[#faf8fa] text-xs font-bold"
+                  >
+                    -
+                  </button>
+                  <span className="text-xs font-bold w-4 text-center">{item.qty}</span>
+                  <button
+                    type="button"
+                    disabled={atMax}
+                    onClick={() => updateBagQty(item.id, 1)}
+                    className="h-7 w-7 rounded-lg border border-[#eee6ef] bg-[#faf8fa] text-xs font-bold disabled:opacity-35 disabled:cursor-not-allowed"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeFromBag(item.id)}
+                    className="ml-1 text-[11px] font-bold text-[#8e8299] hover:text-rose-600"
+                  >
+                    Remove
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => updateBagQty(item.id, -1)}
-                  className="h-7 w-7 rounded-lg border border-[#eee6ef] bg-[#faf8fa] text-xs font-bold"
-                >
-                  -
-                </button>
-                <span className="text-xs font-bold w-4 text-center">{item.qty}</span>
-                <button
-                  type="button"
-                  onClick={() => updateBagQty(item.id, 1)}
-                  className="h-7 w-7 rounded-lg border border-[#eee6ef] bg-[#faf8fa] text-xs font-bold"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeFromBag(item.id)}
-                  className="ml-1 text-[11px] font-bold text-[#8e8299] hover:text-rose-600"
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
 
           <div className="store-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>

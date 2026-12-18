@@ -6,6 +6,7 @@ import { validateNoExternalContact } from "@/lib/moderation";
 import { PRESET_AVATARS, UPLOAD_CATEGORIES } from "@/lib/categories";
 import LiveCameraCapture from "@/components/LiveCameraCapture";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
+import ArtistAvatar from "@/components/ArtistAvatar";
 
 export default function CreatorStudioPage() {
   const [user, setUser] = useState<any>(null);
@@ -18,7 +19,8 @@ export default function CreatorStudioPage() {
   const [slug, setSlug] = useState("");
   const [specialty, setSpecialty] = useState<string>(UPLOAD_CATEGORIES[0]);
   const [bio, setBio] = useState("");
-  const [avatar, setAvatar] = useState("✦");
+  const [avatar, setAvatar] = useState("🌸");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [phone, setPhone] = useState("");
   const [pickupAddress, setPickupAddress] = useState("");
   const [city, setCity] = useState("");
@@ -72,7 +74,7 @@ export default function CreatorStudioPage() {
         setSlug(s.store_slug || "");
         setSpecialty(s.specialty || UPLOAD_CATEGORIES[0]);
         setBio(s.bio || "");
-        setAvatar(s.avatar_url || "✦");
+        setAvatar(s.avatar_url || "🌸");
         setPhone(s.phone || "");
         setPickupAddress(s.pickup_address || "");
         setCity(s.city || "");
@@ -91,6 +93,32 @@ export default function CreatorStudioPage() {
     }
     init();
   }, []);
+
+  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setUploadingAvatar(true);
+    setProfileMsg("");
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const path = `avatars/${user.id}-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("craft-media").upload(path, file, { upsert: true });
+      if (error) throw error;
+      const { data: pub } = supabase.storage.from("craft-media").getPublicUrl(path);
+      setAvatar(pub.publicUrl);
+      setProfileMsg("✓ Profile photo uploaded! Click Save Profile below.");
+    } catch (err: any) {
+      setProfileMsg(err.message || "Could not upload profile photo.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  function pickRandomCuteIcon() {
+    const pool = PRESET_AVATARS.filter((x) => x !== avatar);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || PRESET_AVATARS[0];
+    setAvatar(chosen);
+  }
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -258,21 +286,42 @@ export default function CreatorStudioPage() {
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#544063] mb-1.5">Pick Profile Emblem</label>
-            <div className="flex flex-wrap gap-2">
-              {PRESET_AVATARS.map((emo) => (
-                <button
-                  type="button"
-                  key={emo}
-                  onClick={() => setAvatar(emo)}
-                  className={`h-9 w-9 rounded-full text-base font-bold transition ${
-                    avatar === emo ? "sakura-btn scale-110" : "bg-white/80 text-[#544063] hover:bg-white"
-                  }`}
-                >
-                  {emo}
-                </button>
-              ))}
+          <div className="rounded-2xl border border-[#f1e6ee] bg-white/75 p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-3.5">
+              <ArtistAvatar avatarUrl={avatar} name={artistName || "Artist"} size="lg" />
+              <div className="space-y-1.5">
+                <div className="text-xs font-extrabold text-[#1b1124]">Artist Profile Photo or Cute Icon</div>
+                <div className="flex flex-wrap gap-2">
+                  <label className="cursor-pointer rounded-full border border-pink-300 bg-[#fff0f6] px-3.5 py-1.5 text-[11px] font-extrabold accent-text hover:bg-[#ffe2ef] transition">
+                    {uploadingAvatar ? "Uploading..." : "📷 Upload Own Photo"}
+                    <input type="file" accept="image/*" onChange={handleAvatarUpload} disabled={uploadingAvatar} className="hidden" />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={pickRandomCuteIcon}
+                    className="rounded-full border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-[11px] font-extrabold text-purple-700 hover:bg-purple-100 transition"
+                  >
+                    🎲 Random Cute Icon
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] font-bold text-[#655273] mb-1.5">Or pick a cute icon:</div>
+              <div className="flex flex-wrap gap-2">
+                {PRESET_AVATARS.map((emo) => (
+                  <button
+                    type="button"
+                    key={emo}
+                    onClick={() => setAvatar(emo)}
+                    className={`h-9 w-9 rounded-full text-lg flex items-center justify-center transition ${
+                      avatar === emo ? "sakura-btn scale-110 ring-2 ring-pink-300" : "bg-white border border-[#f1e6ee] hover:border-pink-300"
+                    }`}
+                  >
+                    {emo}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

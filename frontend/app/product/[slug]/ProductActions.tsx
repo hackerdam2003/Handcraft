@@ -31,7 +31,8 @@ export default function ProductActions({
 }) {
   const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [likeErr, setLikeErr] = useState("");
+  const [addedMsg, setAddedMsg] = useState("");
   const [pincode, setPincode] = useState("");
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [statusMsg, setStatusMsg] = useState("");
@@ -39,21 +40,30 @@ export default function ProductActions({
   const isOutOfStock = listingMode !== "showcase" && stockQty <= 0;
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) return;
-      const { data: existing } = await supabase
-        .from("product_likes")
-        .select("id")
-        .eq("product_id", productId)
-        .eq("user_id", data.user.id)
-        .maybeSingle();
-      if (existing) setLiked(true);
-    });
+    async function syncLikes() {
+      const [{ count }, { data: auth }] = await Promise.all([
+        supabase.from("product_likes").select("*", { count: "exact", head: true }).eq("product_id", productId),
+        supabase.auth.getUser(),
+      ]);
+      if (typeof count === "number") {
+        setLikes(count);
+      }
+      if (auth.user) {
+        const { data: existing } = await supabase
+          .from("product_likes")
+          .select("id")
+          .eq("product_id", productId)
+          .eq("user_id", auth.user.id)
+          .maybeSingle();
+        setLiked(!!existing);
+      }
+    }
+    syncLikes();
   }, [productId]);
 
   function handleAddToBag() {
     if (isOutOfStock) return;
-    addToBag({
+    const res = addToBag({
       id: productId,
       slug,
       title,
@@ -62,9 +72,10 @@ export default function ProductActions({
       image,
       artist_name: artistName,
       pickup_pincode: pickupPincode,
+      stock_qty: stockQty,
     });
-    setAdded(true);
-    setTimeout(() => setAdded(false), 1800);
+    setAddedMsg(res.maxReached ? `Max ${stockQty} in Bag` : "Added ✓");
+    setTimeout(() => setAddedMsg(""), 1800);
   }
 
   async function handleBuyNow() {
@@ -79,20 +90,38 @@ export default function ProductActions({
   }
 
   async function toggleLike() {
+    setLikeErr("");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) {
       window.location.href = `/login?next=${encodeURIComponent(`/product/${slug}`)}`;
       return;
     }
     if (liked) {
-      await supabase.from("product_likes").delete().eq("product_id", productId).eq("user_id", auth.user.id);
-      setLikes((l) => Math.max(0, l - 1));
+      const { error } = await supabase
+        .from("product_likes")
+        .delete()
+        .eq("product_id", productId)
+        .eq("user_id", auth.user.id);
+      if (error) {
+        setLikeErr(error.message);
+        return;
+      }
       setLiked(false);
     } else {
-      await supabase.from("product_likes").insert({ product_id: productId, user_id: auth.user.id });
-      setLikes((l) => l + 1);
+      const { error } = await supabase
+        .from("product_likes")
+        .insert({ product_id: productId, user_id: auth.user.id });
+      if (error && !error.message.toLowerCase().includes("duplicate")) {
+        setLikeErr(error.message);
+        return;
+      }
       setLiked(true);
     }
+    const { count } = await supabase
+      .from("product_likes")
+      .select("*", { count: "exact", head: true })
+      .eq("product_id", productId);
+    if (typeof count === "number") setLikes(count);
   }
 
   async function checkDelivery() {
@@ -119,7 +148,6 @@ export default function ProductActions({
 
   return (
     <div className="space-y-4">
-      {/* Live Stock Indicator */}
       {listingMode !== "showcase" && (
         <div className="flex items-center gap-2">
           {isOutOfStock ? (
@@ -148,7 +176,7 @@ export default function ProductActions({
               className="flex items-center justify-center gap-2 rounded-full border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <BagIcon className="w-4 h-4" />
-              <span>{isOutOfStock ? "Sold Out" : added ? "Added ✓" : "Add to Bag"}</span>
+              <span>{isOutOfStock ? "Sold Out" : addedMsg || "Add to Bag"}</span>
             </button>
             <button
               type="button"
@@ -198,7 +226,6 @@ export default function ProductActions({
         </>
       )}
 
-      {/* Separate Like Button (Distinct from Star Reviews!) */}
       <button
         type="button"
         onClick={toggleLike}
@@ -207,6 +234,7 @@ export default function ProductActions({
         <HeartIcon filled={liked} className="w-4 h-4 accent-text" />
         <span>{liked ? "Liked" : "Like Creation"} ({likes})</span>
       </button>
+      {likeErr && <p className="text-center text-[11px] font-bold text-rose-600">{likeErr}</p>}
     </div>
   );
 }

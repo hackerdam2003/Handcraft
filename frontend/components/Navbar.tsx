@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { BagItem, getBag, removeFromBag, syncBagStocks, updateBagQty } from "@/lib/cart";
+import { isSoundEnabled, playSfx, setSoundEnabled } from "@/lib/soundEngine";
 import { BagIcon, CloseIcon, HeartIcon, MenuIcon, SparkleIcon, UserIcon } from "./Icons";
 
 export default function Navbar() {
@@ -14,8 +15,10 @@ export default function Navbar() {
   const [bagItems, setBagItems] = useState<BagItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
+  const [sfxOn, setSfxOn] = useState(true);
 
   useEffect(() => {
+    setSfxOn(isSoundEnabled());
     const syncBag = () => setBagItems(getBag());
     syncBag();
     window.addEventListener("wishcraft-bag-updated", syncBag);
@@ -154,6 +157,39 @@ export default function Navbar() {
 
             <button
               type="button"
+              data-sfx="none"
+              onClick={() => {
+                const next = !sfxOn;
+                setSfxOn(next);
+                setSoundEnabled(next);
+                if (next) playSfx("like");
+              }}
+              aria-label={sfxOn ? "Mute Sound Effects" : "Enable Sound Effects"}
+              title={sfxOn ? "Sound Effects ON" : "Sound Effects OFF"}
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition active:scale-90 ${
+                sfxOn
+                  ? "border-pink-200 bg-[#fff0f6] accent-text"
+                  : "border-[#f1e6ee] bg-white text-[#8e8299]"
+              }`}
+            >
+              {sfxOn ? (
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="23" y1="9" x2="17" y2="15" />
+                  <line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-sfx="drawer"
               onClick={() => {
                 setBagOpen(true);
                 const cur = getBag();
@@ -180,6 +216,7 @@ export default function Navbar() {
 
             <button
               type="button"
+              data-sfx="drawer"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open Menu"
               className="flex h-9 w-9 items-center justify-center rounded-full border border-[#f1e6ee] bg-white text-[#1b1421] hover:border-pink-300 transition"

@@ -177,6 +177,7 @@ export default function ProductActions({
           {inBag && !isOutOfStock ? (
             <button
               type="button"
+              data-sfx="collect"
               onClick={handleBuyNow}
               className="sakura-btn w-full rounded-full py-3.5 text-sm font-extrabold shadow-md"
             >
@@ -187,6 +188,7 @@ export default function ProductActions({
               <button
                 type="button"
                 disabled={isOutOfStock}
+                data-sfx="collect"
                 onClick={handleAddToBag}
                 className="flex items-center justify-center gap-2 rounded-full border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -196,7 +198,8 @@ export default function ProductActions({
               <button
                 type="button"
                 disabled={isOutOfStock}
-                onClick={handleBuyNow}
+                data-sfx="collect"
+              onClick={handleBuyNow}
                 className="sakura-btn rounded-full py-3 text-xs font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 {isOutOfStock ? "Out of Stock" : listingMode === "free_gift" ? "Claim Free Gift" : "Claim Now"}
@@ -244,6 +247,7 @@ export default function ProductActions({
 
       <button
         type="button"
+        data-sfx="like"
         onClick={toggleLike}
         className="w-full flex items-center justify-center gap-2 rounded-full border border-[#f1e6ee] bg-white py-2.5 text-xs font-extrabold text-[#4a3e54] hover:border-pink-300 transition"
       >

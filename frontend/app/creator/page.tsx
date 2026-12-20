@@ -27,7 +27,7 @@ export default function CreatorStudioPage() {
   const [slug, setSlug] = useState("");
   const [specialty, setSpecialty] = useState<string>(UPLOAD_CATEGORIES[0]);
   const [bio, setBio] = useState("");
-  const [avatar, setAvatar] = useState("🌸");
+  const [avatar, setAvatar] = useState("kawaii:sakura");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [phone, setPhone] = useState("");
   const [pickupAddress, setPickupAddress] = useState("");
@@ -90,7 +90,7 @@ export default function CreatorStudioPage() {
         setSlug(s.store_slug || "");
         setSpecialty(s.specialty || UPLOAD_CATEGORIES[0]);
         setBio(s.bio || "");
-        setAvatar(s.avatar_url || "🌸");
+        setAvatar(s.avatar_url || "kawaii:sakura");
         setPhone(s.phone || "");
         if (s.store_name) setSupName(s.store_name);
         if (s.phone) setSupPhone(s.phone);
@@ -393,33 +393,44 @@ export default function CreatorStudioPage() {
               <div className="space-y-1.5">
                 <div className="text-xs font-extrabold text-[#1b1124]">Artist Profile Photo or Cute Icon</div>
                 <div className="flex flex-wrap gap-2">
-                  <label className="cursor-pointer rounded-full border border-pink-300 bg-[#fff0f6] px-3.5 py-1.5 text-[11px] font-extrabold accent-text hover:bg-[#ffe2ef] transition">
-                    {uploadingAvatar ? "Uploading..." : "📷 Upload Own Photo"}
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-pink-300 bg-[#fff0f6] px-3.5 py-1.5 text-[11px] font-extrabold accent-text hover:bg-[#ffe2ef] transition active:scale-95">
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                    <span>{uploadingAvatar ? "Uploading..." : "Upload Own Photo"}</span>
                     <input type="file" accept="image/*" onChange={handleAvatarUpload} disabled={uploadingAvatar} className="hidden" />
                   </label>
                   <button
                     type="button"
+                    data-sfx="boing"
                     onClick={pickRandomCuteIcon}
-                    className="rounded-full border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-[11px] font-extrabold text-purple-700 hover:bg-purple-100 transition"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-[11px] font-extrabold text-purple-700 hover:bg-purple-100 transition active:scale-95"
                   >
-                    🎲 Random Cute Icon
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" />
+                    </svg>
+                    <span>Random Cute Icon</span>
                   </button>
                 </div>
               </div>
             </div>
             <div>
-              <div className="text-[11px] font-bold text-[#655273] mb-1.5">Or pick a cute icon:</div>
-              <div className="flex flex-wrap gap-2">
-                {PRESET_AVATARS.map((emo) => (
+              <div className="text-[11px] font-bold text-[#655273] mb-2">Or pick a cute kawaii icon:</div>
+              <div className="flex flex-wrap gap-2.5">
+                {PRESET_AVATARS.map((iconId) => (
                   <button
                     type="button"
-                    key={emo}
-                    onClick={() => setAvatar(emo)}
-                    className={`h-9 w-9 rounded-full text-lg flex items-center justify-center transition ${
-                      avatar === emo ? "sakura-btn scale-110 ring-2 ring-pink-300" : "bg-white border border-[#f1e6ee] hover:border-pink-300"
+                    key={iconId}
+                    data-sfx="boing"
+                    onClick={() => setAvatar(iconId)}
+                    className={`rounded-full p-0.5 transition active:scale-90 ${
+                      avatar === iconId
+                        ? "ring-2 ring-pink-500 scale-110 shadow-md"
+                        : "hover:scale-105 opacity-90 hover:opacity-100"
                     }`}
                   >
-                    {emo}
+                    <ArtistAvatar avatarUrl={iconId} name="Icon" size="md" />
                   </button>
                 ))}
               </div>

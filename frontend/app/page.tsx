@@ -303,6 +303,7 @@ export default function StoreHomePage() {
                       <button
                         type="button"
                         onClick={(e) => handleCardLike(e, p)}
+                        data-sfx="like"
                         aria-label="Like creation"
                         className="relative inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold text-[#6c6178] hover:bg-pink-50 active:scale-90 transition"
                       >
@@ -322,6 +323,7 @@ export default function StoreHomePage() {
                       <button
                         type="button"
                         disabled={outOfStock}
+                        data-sfx="collect"
                         onClick={(e) => handleCardAction(e, p)}
                         className={`w-full flex items-center justify-center gap-1.5 rounded-full py-1.5 text-[11px] font-extrabold transition active:scale-95 disabled:opacity-45 ${
                           bagIds.has(p.id) && !outOfStock

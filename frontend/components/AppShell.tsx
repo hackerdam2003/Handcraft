@@ -2,6 +2,7 @@
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import SoundProvider from "./SoundProvider";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "";
@@ -13,6 +14,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#fcf9fb] text-[#1b1421]">
+      <SoundProvider />
       <Navbar />
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 sm:px-4 py-4">{children}</main>
       <Footer />

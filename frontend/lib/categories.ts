@@ -22,18 +22,18 @@ export const UPLOAD_CATEGORIES = [
 ] as const;
 
 export const PRESET_AVATARS = [
-  "🌸",
-  "🎨",
-  "🐱",
-  "🦊",
-  "🐰",
-  "🦋",
-  "✨",
-  "🌙",
-  "🎀",
-  "🍓",
-  "🧸",
-  "🖌️",
+  "kawaii:sakura",
+  "kawaii:kitty",
+  "kawaii:bunny",
+  "kawaii:star",
+  "kawaii:ghost",
+  "kawaii:fox",
+  "kawaii:panda",
+  "kawaii:cloud",
+  "kawaii:berry",
+  "kawaii:moon",
+  "kawaii:palette",
+  "kawaii:crown",
 ];
 
 export const THEME_PRESETS = [

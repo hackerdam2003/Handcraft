@@ -193,8 +193,8 @@ export default function Navbar() {
       {/* Slide-Out My Bag Drawer */}
       {bagOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setBagOpen(false)} />
-          <aside className="relative z-10 flex h-full w-80 max-w-[88vw] flex-col bg-white shadow-2xl rounded-l-3xl overflow-hidden">
+          <div className="wc-backdrop-fade fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setBagOpen(false)} />
+          <aside className="wc-drawer-slide relative z-10 flex h-full w-80 max-w-[88vw] flex-col bg-white shadow-2xl rounded-l-3xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#f1e6ee] px-5 py-4">
               <div>
                 <h2 className="text-base font-black accent-text">My Bag</h2>
@@ -291,8 +291,8 @@ export default function Navbar() {
       {/* Right-Side 3-Line Account & Navigation Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
-          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col bg-white shadow-2xl rounded-l-3xl overflow-hidden">
+          <div className="wc-backdrop-fade fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
+          <aside className="wc-drawer-slide relative z-10 flex h-full w-80 max-w-[85vw] flex-col bg-white shadow-2xl rounded-l-3xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#f1e6ee] px-5 py-4">
               {user ? (
                 <div className="flex items-center gap-3 min-w-0">

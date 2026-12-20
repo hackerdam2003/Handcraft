@@ -11,11 +11,13 @@
   --ink: #1b1421;
   --muted: #6c6178;
   --line: #f1e6ee;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
   color-scheme: light;
   scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -24,19 +26,25 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 .store-card {
   background: #ffffff;
   border: 1px solid var(--line);
   box-shadow: 0 2px 12px rgba(27, 20, 33, 0.03);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.24s var(--ease-spring), box-shadow 0.24s var(--ease-spring), border-color 0.2s ease;
+  will-change: transform;
 }
 
 .store-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: #ffc2da;
-  box-shadow: 0 10px 26px rgba(255, 59, 130, 0.08);
+  box-shadow: 0 12px 28px rgba(255, 59, 130, 0.1);
+}
+
+.store-card:active {
+  transform: scale(0.985);
 }
 
 .sakura-card {
@@ -46,25 +54,27 @@ body {
 }
 
 .ios-glass-bar {
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
   border-bottom: 1px solid var(--line);
 }
 
 .sakura-btn {
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(255, 59, 130, 0.25);
-  transition: opacity 0.15s ease, transform 0.12s ease;
+  box-shadow: 0 4px 14px rgba(255, 59, 130, 0.24);
+  transition: transform 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-spring), opacity 0.15s ease;
+  will-change: transform;
 }
 
 .sakura-btn:hover {
-  opacity: 0.95;
+  opacity: 0.96;
+  box-shadow: 0 6px 20px rgba(255, 59, 130, 0.32);
 }
 
 .sakura-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.95);
 }
 
 .accent-text {
@@ -75,13 +85,13 @@ body {
   background: #ffffff;
   border: 1.5px solid #eadce6;
   color: var(--ink);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .sakura-input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(255, 59, 130, 0.12);
+  box-shadow: 0 0 0 3px rgba(255, 59, 130, 0.14);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -90,4 +100,115 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* 60fps GPU-Accelerated Animations (m1s3n-inspired silky motion) */
+@keyframes wc-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.wc-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: wc-marquee 28s linear infinite;
+  will-change: transform;
+}
+
+.wc-marquee-wrap:hover .wc-marquee-track,
+.wc-marquee-wrap:active .wc-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes wc-fade-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.wc-fade-up {
+  animation: wc-fade-up 0.36s var(--ease-spring) both;
+  will-change: transform, opacity;
+}
+
+@keyframes wc-heart-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.42); }
+  70% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+.wc-heart-pop {
+  animation: wc-heart-pop 0.36s var(--ease-spring);
+}
+
+@keyframes wc-sparkle-rise {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0) scale(1.25);
+  }
+}
+
+.wc-sparkle-rise {
+  animation: wc-sparkle-rise 0.55s var(--ease-spring) forwards;
+}
+
+@keyframes wc-drawer-slide {
+  0% {
+    transform: translate3d(100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.wc-drawer-slide {
+  animation: wc-drawer-slide 0.28s var(--ease-spring) both;
+  will-change: transform;
+}
+
+@keyframes wc-backdrop-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.wc-backdrop-fade {
+  animation: wc-backdrop-fade 0.2s ease both;
+}
+
+@keyframes wc-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.wc-shimmer {
+  background: linear-gradient(90deg, #fff5f9 25%, #ffe5f0 50%, #fff5f9 75%);
+  background-size: 200% 100%;
+  animation: wc-shimmer 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-marquee-track,
+  .wc-fade-up,
+  .wc-heart-pop,
+  .wc-sparkle-rise,
+  .wc-drawer-slide,
+  .wc-backdrop-fade,
+  .wc-shimmer {
+    animation: none !important;
+    transition: none !important;
+  }
 }

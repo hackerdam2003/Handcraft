@@ -6,11 +6,16 @@ import { CRAFT_CATEGORIES } from "@/lib/categories";
 import { addToBag, getBag } from "@/lib/cart";
 import { BagIcon, HeartIcon, SearchIcon, VerifiedStarIcon } from "@/components/Icons";
 import ArtistAvatar from "@/components/ArtistAvatar";
+import SmoothMarquee from "@/components/SmoothMarquee";
+import FeaturedCarousel from "@/components/FeaturedCarousel";
+
+const CACHE_KEY = "wishcraft_home_feed_v17";
 
 export default function StoreHomePage() {
   const [products, setProducts] = useState<any[]>([]);
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [myLikedIds, setMyLikedIds] = useState<Set<string>>(new Set());
+  const [popLikeId, setPopLikeId] = useState<string | null>(null);
   const [category, setCategory] = useState<string>("All");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,6 +29,20 @@ export default function StoreHomePage() {
   }, []);
 
   useEffect(() => {
+    // 1. Instant-load from local cache (0ms paint on repeat visits!)
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed.products) && parsed.products.length > 0) {
+          setProducts(parsed.products);
+          if (parsed.likeCounts) setLikeCounts(parsed.likeCounts);
+          setLoading(false);
+        }
+      }
+    } catch {}
+
+    // 2. Background live revalidation from Supabase
     async function load() {
       const [{ data: prods }, { data: auth }] = await Promise.all([
         supabase
@@ -38,7 +57,6 @@ export default function StoreHomePage() {
       const list = prods || [];
       setProducts(list);
 
-      // Fetch real live likes from product_likes so Incognito & logged-in counts are always exact
       const counts: Record<string, number> = {};
       list.forEach((p: any) => {
         counts[p.id] = Number(p.likes_count || 0);
@@ -68,9 +86,21 @@ export default function StoreHomePage() {
 
       setLikeCounts(counts);
       setLoading(false);
+
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ products: list, likeCounts: counts }));
+      } catch {}
     }
     load();
   }, []);
+
+  const uniqueArtists = useMemo(() => {
+    const names = new Set<string>();
+    products.forEach((p) => {
+      if (p.sellers?.store_name) names.add(p.sellers.store_name);
+    });
+    return Array.from(names);
+  }, [products]);
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
@@ -140,6 +170,8 @@ export default function StoreHomePage() {
         setLikeCounts((c) => ({ ...c, [p.id]: Math.max(0, (c[p.id] || 0) - 1) }));
       }
     } else {
+      setPopLikeId(p.id);
+      setTimeout(() => setPopLikeId(null), 600);
       const { error } = await supabase
         .from("product_likes")
         .insert({ product_id: p.id, user_id: auth.user.id });
@@ -154,6 +186,10 @@ export default function StoreHomePage() {
 
   return (
     <div className="space-y-4">
+      {/* 60fps Infinite Anime-Craft Marquee */}
+      <SmoothMarquee artistNames={uniqueArtists} />
+
+      {/* Public Store Search Bar */}
       <div className="relative">
         <SearchIcon className="w-4 h-4 text-[#8e8299] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -165,12 +201,13 @@ export default function StoreHomePage() {
         />
       </div>
 
+      {/* Category Pills */}
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
         {CRAFT_CATEGORIES.map((cat) => (
           <button
             key={cat}
             onClick={() => setCategory(cat)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
               category === cat
                 ? "sakura-btn"
                 : "border border-[#f1e6ee] bg-white text-[#4a3e54] hover:border-pink-300"
@@ -181,33 +218,41 @@ export default function StoreHomePage() {
         ))}
       </div>
 
+      {/* Swipeable / Draggable Featured Carousel (only when browsing All without search) */}
+      {!loading && !query.trim() && category === "All" && products.length > 0 && (
+        <FeaturedCarousel items={products} />
+      )}
+
+      {/* Real Products Grid with Staggered 60fps Entrance */}
       {loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-64 animate-pulse rounded-3xl bg-white border border-[#f1e6ee]" />
+            <div key={n} className="h-64 rounded-3xl border border-[#f1e6ee] wc-shimmer" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="store-card rounded-3xl py-16 px-6 text-center space-y-2">
+        <div className="store-card rounded-3xl py-16 px-6 text-center space-y-2 wc-fade-up">
           <p className="text-sm font-black text-[#1b1421]">No creations published yet</p>
           <p className="text-xs text-[#6c6178]">Real handmade crafts, drawings & paintings will appear here as soon as artists publish them.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {filtered.map((p) => {
+          {filtered.map((p, idx) => {
             const isGift = p.listing_mode === "free_gift" || Number(p.seller_price) === 0;
             const isShowcase = p.listing_mode === "showcase";
             const stock = Number(p.stock_qty ?? 1);
             const outOfStock = !isShowcase && stock <= 0;
             const thumb = Array.isArray(p.media_urls) && p.media_urls[0] ? p.media_urls[0] : "";
             const isLiked = myLikedIds.has(p.id);
+            const isPopping = popLikeId === p.id;
             const count = likeCounts[p.id] ?? Number(p.likes_count || 0);
 
             return (
               <Link
                 key={p.id}
                 href={`/product/${p.slug}`}
-                className="store-card group overflow-hidden rounded-3xl flex flex-col"
+                style={{ animationDelay: `${Math.min(idx * 35, 280)}ms` }}
+                className="store-card wc-fade-up group overflow-hidden rounded-3xl flex flex-col"
               >
                 <div className="relative aspect-square w-full bg-[#f5f0f6] overflow-hidden">
                   {thumb && (
@@ -215,11 +260,12 @@ export default function StoreHomePage() {
                       src={thumb}
                       alt={p.title}
                       loading="lazy"
-                      className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${outOfStock ? "opacity-60 grayscale" : ""}`}
+                      decoding="async"
+                      className={`h-full w-full object-cover transition duration-500 ease-out group-hover:scale-105 ${outOfStock ? "opacity-60 grayscale" : ""}`}
                     />
                   )}
                   {outOfStock ? (
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white">
+                    <span className="absolute top-2.5 left-2.5 rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
                       Out of Stock
                     </span>
                   ) : isGift ? (
@@ -227,7 +273,7 @@ export default function StoreHomePage() {
                       Free Gift
                     </span>
                   ) : stock <= 2 && !isShowcase ? (
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                    <span className="absolute top-2.5 left-2.5 rounded-full bg-amber-100/95 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 shadow-xs">
                       Only {stock} left
                     </span>
                   ) : null}
@@ -258,9 +304,16 @@ export default function StoreHomePage() {
                         type="button"
                         onClick={(e) => handleCardLike(e, p)}
                         aria-label="Like creation"
-                        className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold text-[#6c6178] hover:bg-pink-50 transition"
+                        className="relative inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold text-[#6c6178] hover:bg-pink-50 active:scale-90 transition"
                       >
-                        <HeartIcon filled={isLiked} className="w-3.5 h-3.5 accent-text" />
+                        {isPopping && (
+                          <span className="wc-sparkle-rise pointer-events-none absolute -top-3 right-0 text-[11px] font-black accent-text">
+                            ✨
+                          </span>
+                        )}
+                        <span className={isPopping ? "wc-heart-pop inline-flex" : "inline-flex"}>
+                          <HeartIcon filled={isLiked} className="w-3.5 h-3.5 accent-text" />
+                        </span>
                         <span>{count}</span>
                       </button>
                     </div>
@@ -270,7 +323,7 @@ export default function StoreHomePage() {
                         type="button"
                         disabled={outOfStock}
                         onClick={(e) => handleCardAction(e, p)}
-                        className={`w-full flex items-center justify-center gap-1.5 rounded-full py-1.5 text-[11px] font-extrabold transition disabled:opacity-45 ${
+                        className={`w-full flex items-center justify-center gap-1.5 rounded-full py-1.5 text-[11px] font-extrabold transition active:scale-95 disabled:opacity-45 ${
                           bagIds.has(p.id) && !outOfStock
                             ? "sakura-btn shadow-sm"
                             : "border border-pink-200 bg-[#fff0f6] accent-text hover:bg-[#ffe0ee]"

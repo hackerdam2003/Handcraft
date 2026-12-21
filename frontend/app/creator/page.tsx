@@ -7,7 +7,18 @@ import { PRESET_AVATARS, UPLOAD_CATEGORIES } from "@/lib/categories";
 import LiveCameraCapture from "@/components/LiveCameraCapture";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
 import ArtistAvatar from "@/components/ArtistAvatar";
+import PhoneInput, { isValidIntlPhone } from "@/components/PhoneInput";
 import { playSfx } from "@/lib/soundEngine";
+
+type ChatMsg = { sender: "user" | "admin"; text: string; at: string };
+
+function getTicketMessages(t: any): ChatMsg[] {
+  if (Array.isArray(t?.messages) && t.messages.length > 0) return t.messages;
+  const list: ChatMsg[] = [];
+  if (t?.message) list.push({ sender: "user", text: t.message, at: t.created_at || new Date().toISOString() });
+  if (t?.admin_reply) list.push({ sender: "admin", text: t.admin_reply, at: t.replied_at || t.created_at || new Date().toISOString() });
+  return list;
+}
 
 export default function CreatorStudioPage() {
   const [user, setUser] = useState<any>(null);
@@ -22,6 +33,8 @@ export default function CreatorStudioPage() {
   const [supMsg, setSupMsg] = useState("");
   const [supStatus, setSupStatus] = useState("");
   const [sendingTicket, setSendingTicket] = useState(false);
+  const [replyInputs, setReplyInputs] = useState<Record<string, string>>({});
+  const [replyingId, setReplyingId] = useState<string | null>(null);
 
   // Profile & Private Pickup fields
   const [artistName, setArtistName] = useState("");
@@ -72,12 +85,20 @@ export default function CreatorStudioPage() {
         .order("created_at", { ascending: false });
       setTickets(tList || []);
 
-      await supabase.from("users").upsert({
-        id: auth.user.id,
-        email: auth.user.email,
-        full_name: auth.user.user_metadata?.full_name || auth.user.email?.split("@")[0] || "Artist",
-        role: "seller",
-      });
+      const { data: uRow } = await supabase
+        .from("users")
+        .select("*")
+        .eq("id", auth.user.id)
+        .maybeSingle();
+
+      if (!uRow) {
+        await supabase.from("users").upsert({
+          id: auth.user.id,
+          email: auth.user.email,
+          full_name: auth.user.user_metadata?.full_name || auth.user.email?.split("@")[0] || "Artist",
+          role: "seller",
+        });
+      }
 
       const { data: s } = await supabase
         .from("sellers")
@@ -91,16 +112,17 @@ export default function CreatorStudioPage() {
         setSlug(s.store_slug || "");
         setSpecialty(s.specialty || UPLOAD_CATEGORIES[0]);
         setBio(s.bio || "");
-        setAvatar(s.avatar_url || "kawaii:sakura");
-        setPhone(s.phone || "");
+        setAvatar(s.avatar_url || uRow?.avatar_url || "kawaii:sakura");
+        const syncedPhone = s.phone || uRow?.phone || "";
+        setPhone(syncedPhone);
         if (s.store_name) setSupName(s.store_name);
-        if (s.phone) setSupPhone(s.phone);
-        setPickupAddress(s.pickup_address || "");
-        setCity(s.city || "");
-        setStateName(s.state || "");
-        setPincode(s.pickup_pincode || "");
-        setGpsLat(s.gps_lat ?? null);
-        setGpsLng(s.gps_lng ?? null);
+        if (syncedPhone) setSupPhone(syncedPhone);
+        setPickupAddress(s.pickup_address || uRow?.address_line || "");
+        setCity(s.city || uRow?.city || "");
+        setStateName(s.state || uRow?.state || "");
+        setPincode(s.pickup_pincode || uRow?.pincode || "");
+        setGpsLat(s.gps_lat ?? uRow?.gps_lat ?? null);
+        setGpsLng(s.gps_lng ?? uRow?.gps_lng ?? null);
 
         const { data: prods } = await supabase
           .from("products")
@@ -108,6 +130,15 @@ export default function CreatorStudioPage() {
           .eq("seller_id", s.id)
           .order("created_at", { ascending: false });
         setMyItems(prods || []);
+      } else if (uRow) {
+        setPhone(uRow.phone || "");
+        if (uRow.phone) setSupPhone(uRow.phone);
+        setPickupAddress(uRow.address_line || "");
+        setCity(uRow.city || "");
+        setStateName(uRow.state || "");
+        setPincode(uRow.pincode || "");
+        setGpsLat(uRow.gps_lat ?? null);
+        setGpsLng(uRow.gps_lng ?? null);
       }
     }
     init();
@@ -147,9 +178,10 @@ export default function CreatorStudioPage() {
       setProfileMsg(check.reason || "External links/handles are not allowed in public bio.");
       return;
     }
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.length !== 10) {
-      setProfileMsg("Please enter a valid 10-digit Indian mobile number.");
+    const cleanPhone = phone.trim();
+    if (!isValidIntlPhone(cleanPhone)) {
+      playSfx("error");
+      setProfileMsg("Please enter a valid phone number with country code (7–15 digits).");
       return;
     }
     const cleanSlug = (slug || artistName)
@@ -197,7 +229,19 @@ export default function CreatorStudioPage() {
         setProfile(data);
         setSlug(data.store_slug);
       }
-      playSfx("success"); setProfileMsg("✓ Artist profile, mobile number & GPS pickup location saved!");
+      // 2-Way Sync: also keep Account Settings (/profile) address & phone synced
+      await supabase.from("users").upsert({
+        id: user.id,
+        email: user.email,
+        phone: cleanPhone,
+        address_line: pickupAddress.trim() || null,
+        city: city.trim() || null,
+        state: stateName.trim() || null,
+        pincode: pincode.trim() || null,
+        gps_lat: gpsLat,
+        gps_lng: gpsLng,
+      });
+      playSfx("success"); setProfileMsg("✓ Artist profile, phone & address saved (synced with Account Settings)!");
     } catch (err: any) {
       playSfx("error"); setProfileMsg(err.message || "Could not save profile.");
     } finally {
@@ -263,13 +307,15 @@ export default function CreatorStudioPage() {
     e.preventDefault();
     setSupStatus("");
     if (!user || !supMsg.trim()) return;
-    const cleanPhone = supPhone.replace(/\D/g, "");
-    if (cleanPhone.length !== 10) {
-      setSupStatus("Please enter a valid 10-digit mobile number.");
+    const cleanPhone = supPhone.trim();
+    if (!isValidIntlPhone(cleanPhone)) {
+      playSfx("error");
+      setSupStatus("Please enter a valid phone number with country code (7–15 digits).");
       return;
     }
     setSendingTicket(true);
     try {
+      const now = new Date().toISOString();
       const { data, error } = await supabase
         .from("support_tickets")
         .insert({
@@ -281,19 +327,53 @@ export default function CreatorStudioPage() {
           phone: cleanPhone,
           subject: supSubject,
           message: supMsg.trim(),
+          messages: [{ sender: "user", text: supMsg.trim(), at: now }],
           status: "open",
           user_read: true,
+          admin_unread: true,
         })
         .select()
         .single();
       if (error) throw error;
       setTickets((prev) => [data, ...prev]);
       setSupMsg("");
-      playSfx("success"); setSupStatus("✓ Sent to Admin Inbox! You will receive a notification here once Admin replies.");
+      playSfx("success"); setSupStatus("✓ Sent to Admin Inbox! You can chat back-and-forth on this ticket until it is solved.");
     } catch (err: any) {
       playSfx("error"); setSupStatus(err.message || "Could not send message.");
     } finally {
       setSendingTicket(false);
+    }
+  }
+
+  async function replyToTicket(ticket: any) {
+    const text = (replyInputs[ticket.id] || "").trim();
+    if (!text) return;
+    setReplyingId(ticket.id);
+    try {
+      const nextMsgs: ChatMsg[] = [
+        ...getTicketMessages(ticket),
+        { sender: "user", text, at: new Date().toISOString() },
+      ];
+      const { data, error } = await supabase
+        .from("support_tickets")
+        .update({
+          messages: nextMsgs,
+          admin_unread: true,
+          user_read: true,
+          status: ticket.status === "resolved" ? "open" : ticket.status,
+        })
+        .eq("id", ticket.id)
+        .select()
+        .single();
+      if (error) throw error;
+      setTickets((prev) => prev.map((t) => (t.id === ticket.id ? data : t)));
+      setReplyInputs((prev) => ({ ...prev, [ticket.id]: "" }));
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      setSupStatus(err.message || "Could not send reply.");
+    } finally {
+      setReplyingId(null);
     }
   }
 
@@ -475,16 +555,8 @@ export default function CreatorStudioPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#544063] mb-1">Mobile Number (Private — +91) *</label>
-              <input
-                required
-                type="tel"
-                maxLength={10}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                placeholder="10-digit mobile number"
-                className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-              />
+              <label className="block text-xs font-bold text-[#544063] mb-1">Phone Number (Private — International) *</label>
+              <PhoneInput required value={phone} onChange={setPhone} placeholder="Phone number" />
             </div>
           </div>
 
@@ -547,12 +619,12 @@ export default function CreatorStudioPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#544063] mb-1">Pincode *</label>
+              <label className="block text-xs font-bold text-[#544063] mb-1">Postal / PIN *</label>
               <input
                 required
-                maxLength={6}
+                maxLength={10}
                 value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => setPincode(e.target.value.replace(/[^a-zA-Z0-9 -]/g, ""))}
                 placeholder="492001"
                 className="sakura-input w-full rounded-xl px-3 py-2 text-sm"
               />
@@ -789,14 +861,7 @@ export default function CreatorStudioPage() {
               />
             </div>
             <div className="grid sm:grid-cols-2 gap-2.5">
-              <input
-                required
-                maxLength={10}
-                value={supPhone}
-                onChange={(e) => setSupPhone(e.target.value.replace(/\D/g, ""))}
-                placeholder="10-digit Mobile Number *"
-                className="sakura-input rounded-xl px-3.5 py-2 text-sm"
-              />
+              <PhoneInput required value={supPhone} onChange={setSupPhone} placeholder="Phone number *" />
               <select
                 value={supSubject}
                 onChange={(e) => setSupSubject(e.target.value)}
@@ -849,24 +914,55 @@ export default function CreatorStudioPage() {
                         {t.status === "resolved" ? "✓ Solved" : t.status === "in_progress" ? "In Progress" : "Pending"}
                       </span>
                     </div>
-                    <div className="ml-4 rounded-2xl rounded-tr-sm bg-[#fff0f6] border border-pink-100 p-2.5 text-xs text-[#2d2436]">
-                      <div className="text-[10px] font-bold accent-text mb-0.5">You • {new Date(t.created_at).toLocaleString()}</div>
-                      {t.message}
-                    </div>
-                    {t.admin_reply ? (
-                      <div className="mr-4 rounded-2xl rounded-tl-sm bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-950 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-extrabold text-emerald-800">Admin Support Reply</span>
-                          {!t.user_read && (
-                            <button type="button" onClick={() => markTicketRead(t.id)} className="text-[10px] font-extrabold text-emerald-700 underline">
-                              Mark Read
-                            </button>
-                          )}
+                    <div className="space-y-2">
+                      {getTicketMessages(t).map((m, idx) => (
+                        <div
+                          key={idx}
+                          className={
+                            m.sender === "admin"
+                              ? "mr-4 rounded-2xl rounded-tl-sm bg-emerald-50 border border-emerald-200 p-2.5 text-xs text-emerald-950 space-y-0.5"
+                              : "ml-4 rounded-2xl rounded-tr-sm bg-[#fff0f6] border border-pink-100 p-2.5 text-xs text-[#2d2436] space-y-0.5"
+                          }
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-[10px] font-extrabold ${m.sender === "admin" ? "text-emerald-800" : "accent-text"}`}>
+                              {m.sender === "admin" ? "Admin Support" : "You"} • {new Date(m.at).toLocaleString()}
+                            </span>
+                            {m.sender === "admin" && !t.user_read && idx === getTicketMessages(t).length - 1 && (
+                              <button type="button" onClick={() => markTicketRead(t.id)} className="text-[10px] font-extrabold text-emerald-700 underline">
+                                Mark Read
+                              </button>
+                            )}
+                          </div>
+                          <p className="whitespace-pre-wrap">{m.text}</p>
                         </div>
-                        <p>{t.admin_reply}</p>
+                      ))}
+                    </div>
+                    {t.status !== "resolved" ? (
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          value={replyInputs[t.id] || ""}
+                          onChange={(e) => setReplyInputs((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              replyToTicket(t);
+                            }
+                          }}
+                          placeholder="Reply on this same problem..."
+                          className="sakura-input flex-1 rounded-xl px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={replyingId === t.id || !(replyInputs[t.id] || "").trim()}
+                          onClick={() => replyToTicket(t)}
+                          className="sakura-btn rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-50 shrink-0"
+                        >
+                          {replyingId === t.id ? "..." : "Reply"}
+                        </button>
                       </div>
                     ) : (
-                      <p className="text-[11px] italic text-[#8e8299]">Waiting for Admin reply...</p>
+                      <p className="text-[11px] font-bold text-emerald-700">✓ Problem Solved. Start a new ticket on the left for a new issue.</p>
                     )}
                   </div>
                 ))}

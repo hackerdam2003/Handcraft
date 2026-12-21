@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import PhoneInput, { isValidIntlPhone } from "@/components/PhoneInput";
 import { playSfx } from "@/lib/soundEngine";
 
 const SUBJECTS = [
@@ -11,10 +12,22 @@ const SUBJECTS = [
   "Copyright / IP Notice",
 ];
 
+type ChatMsg = { sender: "user" | "admin"; text: string; at: string };
+
+function getTicketMessages(t: any): ChatMsg[] {
+  if (Array.isArray(t?.messages) && t.messages.length > 0) return t.messages;
+  const list: ChatMsg[] = [];
+  if (t?.message) list.push({ sender: "user", text: t.message, at: t.created_at || new Date().toISOString() });
+  if (t?.admin_reply) list.push({ sender: "admin", text: t.admin_reply, at: t.replied_at || t.created_at || new Date().toISOString() });
+  return list;
+}
+
 export default function ContactUsPage() {
   const [settings, setSettings] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
   const [myTickets, setMyTickets] = useState<any[]>([]);
+  const [replyInputs, setReplyInputs] = useState<Record<string, string>>({});
+  const [replyingId, setReplyingId] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -56,14 +69,16 @@ export default function ContactUsPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg("");
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone && cleanPhone.length !== 10) {
-      playSfx("error"); setStatusMsg("Please enter a valid 10-digit mobile number.");
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone && !isValidIntlPhone(trimmedPhone)) {
+      playSfx("error");
+      setStatusMsg("Please enter a valid phone number with country code (7–15 digits).");
       return;
     }
     if (!message.trim()) return;
     setBusy(true);
     try {
+      const now = new Date().toISOString();
       const { data, error } = await supabase
         .from("support_tickets")
         .insert({
@@ -71,22 +86,57 @@ export default function ContactUsPage() {
           sender_role: user ? "fan" : "guest",
           name: name.trim(),
           email: email.trim().toLowerCase(),
-          phone: cleanPhone || null,
+          phone: trimmedPhone || null,
           subject,
           message: message.trim(),
+          messages: [{ sender: "user", text: message.trim(), at: now }],
           status: "open",
           user_read: true,
+          admin_unread: true,
         })
         .select()
         .single();
       if (error) throw error;
       if (data && user) setMyTickets((prev) => [data, ...prev]);
       setMessage("");
-      playSfx("success"); setStatusMsg("✓ Your message has been sent to the WishCraft Support Team! We will reply shortly.");
+      playSfx("success");
+      setStatusMsg("✓ Your message has been sent to the WishCraft Support Team! We will reply shortly.");
     } catch (err: any) {
-      playSfx("error"); setStatusMsg(err.message || "Could not send message. Please try again.");
+      playSfx("error");
+      setStatusMsg(err.message || "Could not send message. Please try again.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function sendTicketReply(ticket: any) {
+    const text = (replyInputs[ticket.id] || "").trim();
+    if (!text) return;
+    setReplyingId(ticket.id);
+    try {
+      const nextMsgs: ChatMsg[] = [
+        ...getTicketMessages(ticket),
+        { sender: "user", text, at: new Date().toISOString() },
+      ];
+      const { data, error } = await supabase
+        .from("support_tickets")
+        .update({
+          messages: nextMsgs,
+          admin_unread: true,
+          user_read: true,
+        })
+        .eq("id", ticket.id)
+        .select()
+        .single();
+      if (error) throw error;
+      setMyTickets((prev) => prev.map((t) => (t.id === ticket.id ? data : t)));
+      setReplyInputs((prev) => ({ ...prev, [ticket.id]: "" }));
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      setStatusMsg(err.message || "Could not send reply.");
+    } finally {
+      setReplyingId(null);
     }
   }
 
@@ -150,7 +200,7 @@ export default function ContactUsPage() {
       )}
 
       <form onSubmit={handleSubmit} className="store-card rounded-3xl p-5 sm:p-6 space-y-4">
-        <h2 className="text-base font-black text-[#1b1421]">Send a Support Request</h2>
+        <h2 className="text-base font-black text-[#1b1421]">Start a New Support Request</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <input
             required
@@ -169,13 +219,7 @@ export default function ContactUsPage() {
           />
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <input
-            maxLength={10}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-            placeholder="10-digit Mobile Number"
-            className="sakura-input rounded-xl px-3.5 py-2.5 text-sm"
-          />
+          <PhoneInput value={phone} onChange={setPhone} placeholder="Phone Number (optional)" />
           <select
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
@@ -206,32 +250,75 @@ export default function ContactUsPage() {
 
       {myTickets.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-sm font-black text-[#1b1421]">Your Recent Messages</h2>
-          {myTickets.map((t) => (
-            <div key={t.id} className="store-card rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#1b1421]">{t.subject}</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                    t.status === "resolved"
-                      ? "bg-emerald-100 text-emerald-700"
-                      : t.status === "in_progress"
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-pink-100 text-pink-700"
-                  }`}
-                >
-                  {t.status === "resolved" ? "✓ Solved" : t.status === "in_progress" ? "In Progress" : "Open"}
-                </span>
-              </div>
-              <p className="text-xs text-[#4a3e54] bg-[#fcf9fb] rounded-xl p-3 border border-[#f1e6ee]">{t.message}</p>
-              {t.admin_reply && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-1">
-                  <div className="text-[10px] font-extrabold text-emerald-800">Admin Reply:</div>
-                  <p className="text-xs text-emerald-950">{t.admin_reply}</p>
+          <h2 className="text-sm font-black text-[#1b1421]">Your Support Conversations</h2>
+          {myTickets.map((t) => {
+            const thread = getTicketMessages(t);
+            return (
+              <div key={t.id} className="store-card rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#1b1421]">{t.subject}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                      t.status === "resolved"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : t.status === "in_progress"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-pink-100 text-pink-700"
+                    }`}
+                  >
+                    {t.status === "resolved" ? "✓ Solved" : t.status === "in_progress" ? "In Progress" : "Open"}
+                  </span>
                 </div>
-              )}
-            </div>
-          ))}
+
+                <div className="space-y-2">
+                  {thread.map((m, idx) => (
+                    <div
+                      key={idx}
+                      className={
+                        m.sender === "admin"
+                          ? "mr-4 rounded-2xl rounded-tl-sm bg-emerald-50 border border-emerald-200 p-3 space-y-0.5"
+                          : "ml-4 rounded-2xl rounded-tr-sm bg-[#fff0f6] border border-pink-100 p-3 space-y-0.5"
+                      }
+                    >
+                      <div className={`text-[10px] font-extrabold ${m.sender === "admin" ? "text-emerald-800" : "accent-text"}`}>
+                        {m.sender === "admin" ? "WishCraft Admin" : "You"} • {new Date(m.at).toLocaleString()}
+                      </div>
+                      <p className={`text-xs whitespace-pre-wrap ${m.sender === "admin" ? "text-emerald-950" : "text-[#2d2436]"}`}>
+                        {m.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {t.status !== "resolved" ? (
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      value={replyInputs[t.id] || ""}
+                      onChange={(e) => setReplyInputs((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          sendTicketReply(t);
+                        }
+                      }}
+                      placeholder="Reply on this same ticket..."
+                      className="sakura-input flex-1 rounded-xl px-3 py-2 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={replyingId === t.id || !(replyInputs[t.id] || "").trim()}
+                      onClick={() => sendTicketReply(t)}
+                      className="sakura-btn rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-50 shrink-0"
+                    >
+                      {replyingId === t.id ? "..." : "Reply"}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] font-bold text-emerald-700">✓ This issue is marked Solved. Start a new request above for a different problem.</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

@@ -69,6 +69,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
           {product.sellers && (
             <Link
+              prefetch={true}
               href={`/artist/${product.sellers.store_slug}`}
               className="flex items-center justify-between gap-3 rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] px-4 py-3 hover:border-pink-300 transition"
             >

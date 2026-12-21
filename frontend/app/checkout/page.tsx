@@ -4,6 +4,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { BagItem, clearBag, getBag, syncBagStocks } from "@/lib/cart";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
+import PhoneInput, { isValidIntlPhone } from "@/components/PhoneInput";
 import { playSfx } from "@/lib/soundEngine";
 
 const DELIVERY_FEE = 79;
@@ -28,7 +29,6 @@ export default function CheckoutPage() {
     const initialBag = getBag();
     setItems(initialBag);
 
-    // Sync live stock from Supabase so checkout never exceeds available pieces
     if (initialBag.length > 0) {
       supabase
         .from("products")
@@ -51,16 +51,19 @@ export default function CheckoutPage() {
         return;
       }
       setUser(data.user);
-      const { data: u } = await supabase.from("users").select("*").eq("id", data.user.id).maybeSingle();
-      if (u) {
-        setFullName(u.full_name || "");
-        setPhone(u.phone || "");
-        setAddress(u.address_line || "");
-        setCity(u.city || "");
-        setStateName(u.state || "");
-        setPincode(u.pincode || "");
-        setGpsLat(u.gps_lat ?? null);
-        setGpsLng(u.gps_lng ?? null);
+      const [{ data: u }, { data: s }] = await Promise.all([
+        supabase.from("users").select("*").eq("id", data.user.id).maybeSingle(),
+        supabase.from("sellers").select("*").eq("user_id", data.user.id).maybeSingle(),
+      ]);
+      if (u || s) {
+        setFullName(u?.full_name || s?.store_name || "");
+        setPhone(u?.phone || s?.phone || "");
+        setAddress(u?.address_line || s?.pickup_address || "");
+        setCity(u?.city || s?.city || "");
+        setStateName(u?.state || s?.state || "");
+        setPincode(u?.pincode || s?.pickup_pincode || "");
+        setGpsLat(u?.gps_lat ?? s?.gps_lat ?? null);
+        setGpsLng(u?.gps_lng ?? s?.gps_lng ?? null);
       }
     });
   }, []);
@@ -71,25 +74,27 @@ export default function CheckoutPage() {
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
     setMsg("");
-    const cleanPhone = phone.replace(/\D/g, "");
-    const cleanPin = pincode.replace(/\D/g, "");
-    if (cleanPhone.length !== 10) {
-      playSfx("error"); setMsg("Please enter a valid 10-digit mobile number.");
+    const trimmedPhone = phone.trim();
+    const cleanPin = pincode.trim();
+    if (!isValidIntlPhone(trimmedPhone)) {
+      playSfx("error");
+      setMsg("Please enter a valid phone number with country code (7–15 digits).");
       return;
     }
-    if (cleanPin.length !== 6) {
-      playSfx("error"); setMsg("Please enter a valid 6-digit delivery pincode.");
+    if (cleanPin.length < 4 || cleanPin.length > 10) {
+      playSfx("error");
+      setMsg("Please enter a valid postal / PIN code (4–10 characters).");
       return;
     }
     if (paymentMethod === "online") {
-      playSfx("error"); setMsg("Online UPI / Card payment (Razorpay) is activating soon. Please select Cash on Delivery to confirm your order right now.");
+      playSfx("error");
+      setMsg("Online UPI / Card payment (Razorpay) is activating soon. Please select Cash on Delivery to confirm your order right now.");
       return;
     }
     if (items.length === 0) return;
 
     setBusy(true);
     try {
-      // Re-verify live stock right before placing order
       const { data: liveProds } = await supabase
         .from("products")
         .select("id, title, stock_qty")
@@ -100,6 +105,7 @@ export default function CheckoutPage() {
           const found = liveProds.find((p: any) => p.id === item.id);
           const avail = Number(found?.stock_qty ?? 0);
           if (avail < item.qty) {
+            playSfx("error");
             setMsg(`Only ${avail} piece(s) left for "${item.title}". Please adjust your bag quantity.`);
             setBusy(false);
             return;
@@ -111,7 +117,7 @@ export default function CheckoutPage() {
         id: user.id,
         email: user.email,
         full_name: fullName.trim(),
-        phone: cleanPhone,
+        phone: trimmedPhone,
         address_line: address.trim(),
         city: city.trim(),
         state: stateName.trim(),
@@ -132,7 +138,7 @@ export default function CheckoutPage() {
           payment_method: paymentMethod,
           shipping_address: {
             fullName: fullName.trim(),
-            phone: cleanPhone,
+            phone: trimmedPhone,
             address: address.trim(),
             city: city.trim(),
             state: stateName.trim(),
@@ -156,10 +162,12 @@ export default function CheckoutPage() {
       const { error: itemErr } = await supabase.from("order_items").insert(lineItems);
       if (itemErr) console.warn("order_items insert warning:", itemErr.message);
 
-      playSfx("success"); clearBag();
+      playSfx("success");
+      clearBag();
       window.location.href = `/orders?placed=${order.id}`;
     } catch (err: any) {
-      playSfx("error"); setMsg(err.message || "Could not create order.");
+      playSfx("error");
+      setMsg(err.message || "Could not create order.");
     } finally {
       setBusy(false);
     }
@@ -181,9 +189,9 @@ export default function CheckoutPage() {
       <div className="lg:col-span-2 space-y-5">
         <div className="store-card rounded-3xl p-5 space-y-4">
           <h1 className="text-lg font-black text-[#1b1421]">Delivery Details</h1>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" className="sakura-input rounded-xl px-3.5 py-2.5 text-sm" />
-            <input required maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} placeholder="10-digit Mobile Number" className="sakura-input rounded-xl px-3.5 py-2.5 text-sm" />
+          <div className="space-y-3">
+            <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm" />
+            <PhoneInput required value={phone} onChange={setPhone} placeholder="Phone Number (International)" />
           </div>
 
           <GpsLocationPicker
@@ -204,8 +212,8 @@ export default function CheckoutPage() {
 
           <div className="grid grid-cols-3 gap-2.5">
             <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" className="sakura-input rounded-xl px-3 py-2 text-sm" />
-            <input required value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State" className="sakura-input rounded-xl px-3 py-2 text-sm" />
-            <input required maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))} placeholder="Pincode" className="sakura-input rounded-xl px-3 py-2 text-sm" />
+            <input required value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State / Region" className="sakura-input rounded-xl px-3 py-2 text-sm" />
+            <input required maxLength={10} value={pincode} onChange={(e) => setPincode(e.target.value.replace(/[^a-zA-Z0-9 -]/g, ""))} placeholder="Postal / PIN" className="sakura-input rounded-xl px-3 py-2 text-sm" />
           </div>
         </div>
 

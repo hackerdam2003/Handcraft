@@ -3,6 +3,15 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 type AdminTab = "overview" | "inbox" | "users" | "artists" | "products" | "orders" | "reviews" | "settings";
+type ChatMsg = { sender: "user" | "admin"; text: string; at: string };
+
+function getTicketMessages(t: any): ChatMsg[] {
+  if (Array.isArray(t?.messages) && t.messages.length > 0) return t.messages;
+  const list: ChatMsg[] = [];
+  if (t?.message) list.push({ sender: "user", text: t.message, at: t.created_at || new Date().toISOString() });
+  if (t?.admin_reply) list.push({ sender: "admin", text: t.admin_reply, at: t.replied_at || t.created_at || new Date().toISOString() });
+  return list;
+}
 
 export default function StandaloneAdminConsole() {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -238,18 +247,26 @@ export default function StandaloneAdminConsole() {
       return flash("Please write a reply message first.");
     }
     const finalReply = replyText || "Your issue has been reviewed and resolved by WishCraft Support.";
+    const target = tickets.find((x) => x.id === ticketId);
+    const now = new Date().toISOString();
+    const nextMsgs: ChatMsg[] = [
+      ...getTicketMessages(target),
+      { sender: "admin", text: finalReply, at: now },
+    ];
     const { error } = await supabase
       .from("support_tickets")
       .update({
         admin_reply: finalReply,
+        messages: nextMsgs,
         status: nextStatus,
-        replied_at: new Date().toISOString(),
+        replied_at: now,
         user_read: false,
+        admin_unread: false,
       })
       .eq("id", ticketId);
     if (error) return flash(`Error: ${error.message}`);
     setReplyDrafts((prev) => ({ ...prev, [ticketId]: "" }));
-    flash(nextStatus === "resolved" ? "✓ Reply sent & marked Solved! Creator notified." : "✓ Reply sent to user.");
+    flash(nextStatus === "resolved" ? "✓ Reply sent & marked Solved! Creator notified." : "✓ Reply sent! User can reply back on this same thread.");
     loadAll();
   }
 
@@ -752,6 +769,11 @@ export default function StandaloneAdminConsole() {
                         }`}>
                           {t.status === "resolved" ? "✓ Solved" : t.status}
                         </span>
+                        {t.admin_unread && t.status !== "resolved" && (
+                          <span className="rounded-full bg-pink-500/25 border border-pink-500/40 px-2 py-0.5 text-[10px] font-extrabold text-pink-300">
+                            ● New Message
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-slate-300">
                         <strong>{t.name}</strong> • {t.email} {t.phone ? `• 📞 ${t.phone}` : ""}
@@ -768,16 +790,23 @@ export default function StandaloneAdminConsole() {
                     </button>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-[#0b1020] p-3 text-xs text-slate-200 whitespace-pre-wrap">
-                    {t.message}
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    {getTicketMessages(t).map((m, idx) => (
+                      <div
+                        key={idx}
+                        className={
+                          m.sender === "admin"
+                            ? "ml-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-100"
+                            : "mr-6 rounded-xl border border-slate-700 bg-[#0b1020] p-3 text-xs text-slate-200"
+                        }
+                      >
+                        <div className={`text-[10px] font-extrabold mb-0.5 ${m.sender === "admin" ? "text-emerald-400" : "text-indigo-300"}`}>
+                          {m.sender === "admin" ? "You (Admin)" : `${t.name || "User"}`} • {new Date(m.at).toLocaleString()}
+                        </div>
+                        <div className="whitespace-pre-wrap">{m.text}</div>
+                      </div>
+                    ))}
                   </div>
-
-                  {t.admin_reply && (
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-                      <div className="text-[10px] font-extrabold text-emerald-400 mb-0.5">Last Admin Reply:</div>
-                      {t.admin_reply}
-                    </div>
-                  )}
 
                   <div className="space-y-2 pt-1">
                     <textarea

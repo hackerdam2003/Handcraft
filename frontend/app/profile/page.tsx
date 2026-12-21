@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { PRESET_AVATARS } from "@/lib/categories";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
 import ArtistAvatar from "@/components/ArtistAvatar";
+import PhoneInput, { isValidIntlPhone } from "@/components/PhoneInput";
 import { isSoundEnabled, playSfx, setSoundEnabled } from "@/lib/soundEngine";
 
 export default function FanProfilePage() {
@@ -21,6 +22,7 @@ export default function FanProfilePage() {
   const [pincode, setPincode] = useState("");
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
+  const [hasSeller, setHasSeller] = useState(false);
   const [followed, setFollowed] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
@@ -40,19 +42,24 @@ export default function FanProfilePage() {
         auth.user.email?.split("@")[0] ||
         "";
 
-      const { data: u } = await supabase.from("users").select("*").eq("id", auth.user.id).maybeSingle();
-      if (u) {
-        setRole(u.role || "customer");
-        setFullName(u.full_name || fallbackName);
-        setBio(u.bio || "");
-        setAvatar(u.avatar_url || "kawaii:sakura");
-        setPhone(u.phone || "");
-        setAddressLine(u.address_line || "");
-        setCity(u.city || "");
-        setStateName(u.state || "");
-        setPincode(u.pincode || "");
-        setGpsLat(u.gps_lat ?? null);
-        setGpsLng(u.gps_lng ?? null);
+      const [{ data: u }, { data: s }] = await Promise.all([
+        supabase.from("users").select("*").eq("id", auth.user.id).maybeSingle(),
+        supabase.from("sellers").select("*").eq("user_id", auth.user.id).maybeSingle(),
+      ]);
+
+      if (s) setHasSeller(true);
+      if (u || s) {
+        setRole(u?.role || (s ? "seller" : "customer"));
+        setFullName(u?.full_name || fallbackName);
+        setBio(u?.bio || "");
+        setAvatar(u?.avatar_url || s?.avatar_url || "kawaii:sakura");
+        setPhone(u?.phone || s?.phone || "");
+        setAddressLine(u?.address_line || s?.pickup_address || "");
+        setCity(u?.city || s?.city || "");
+        setStateName(u?.state || s?.state || "");
+        setPincode(u?.pincode || s?.pickup_pincode || "");
+        setGpsLat(u?.gps_lat ?? s?.gps_lat ?? null);
+        setGpsLng(u?.gps_lng ?? s?.gps_lng ?? null);
       } else {
         setFullName(fallbackName);
       }
@@ -70,9 +77,10 @@ export default function FanProfilePage() {
     e.preventDefault();
     if (!user) return;
     setMsg("");
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone && cleanPhone.length !== 10) {
-      playSfx("error"); setMsg("Please enter a valid 10-digit mobile number.");
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone && !isValidIntlPhone(trimmedPhone)) {
+      playSfx("error");
+      setMsg("Please enter a valid phone number with country code (7–15 digits).");
       return;
     }
     setSaving(true);
@@ -82,7 +90,7 @@ export default function FanProfilePage() {
       full_name: fullName.trim() || user.email?.split("@")[0],
       bio: bio.trim(),
       avatar_url: avatar,
-      phone: cleanPhone || null,
+      phone: trimmedPhone || null,
       address_line: addressLine.trim() || null,
       city: city.trim() || null,
       state: stateName.trim() || null,
@@ -90,8 +98,32 @@ export default function FanProfilePage() {
       gps_lat: gpsLat,
       gps_lng: gpsLng,
     });
+
+    // 2-Way Sync: keep Creator Studio pickup address & phone synced with Account Settings
+    if (!error && hasSeller) {
+      await supabase
+        .from("sellers")
+        .update({
+          phone: trimmedPhone || null,
+          pickup_address: addressLine.trim() || null,
+          city: city.trim() || null,
+          state: stateName.trim() || null,
+          pickup_pincode: pincode.trim() || null,
+          gps_lat: gpsLat,
+          gps_lng: gpsLng,
+        })
+        .eq("user_id", user.id);
+    }
+
     setSaving(false);
-    playSfx(error ? "error" : "success"); setMsg(error ? `Error: ${error.message}` : "✓ Profile, mobile number & delivery address saved!");
+    playSfx(error ? "error" : "success");
+    setMsg(
+      error
+        ? `Error: ${error.message}`
+        : hasSeller
+        ? "✓ Profile, phone & address saved (also synced with Creator Studio)!"
+        : "✓ Profile, phone & delivery address saved!"
+    );
   }
 
   return (
@@ -126,7 +158,7 @@ export default function FanProfilePage() {
 
       <div className="grid lg:grid-cols-2 gap-6 items-start">
         <form onSubmit={save} className="store-card rounded-3xl p-6 space-y-4">
-          <h2 className="text-base font-black text-[#1b1124]">Profile & Default Delivery Address</h2>
+          <h2 className="text-base font-black text-[#1b1124]">Profile & Default Address</h2>
           <div className="flex flex-wrap gap-2">
             {PRESET_AVATARS.map((iconId) => (
               <button
@@ -143,7 +175,7 @@ export default function FanProfilePage() {
             ))}
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div>
               <label className="block text-xs font-bold text-[#544063] mb-1">Display Name</label>
               <input
@@ -153,15 +185,8 @@ export default function FanProfilePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#544063] mb-1">Mobile Number (+91)</label>
-              <input
-                type="tel"
-                maxLength={10}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                placeholder="10-digit mobile number"
-                className="sakura-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-              />
+              <label className="block text-xs font-bold text-[#544063] mb-1">Phone Number (International)</label>
+              <PhoneInput value={phone} onChange={setPhone} placeholder="Phone number" />
             </div>
           </div>
 
@@ -179,7 +204,7 @@ export default function FanProfilePage() {
           <GpsLocationPicker
             lat={gpsLat}
             lng={gpsLng}
-            label="Detect Delivery GPS"
+            label="Detect GPS Address"
             onDetected={(loc) => {
               setGpsLat(loc.lat);
               setGpsLng(loc.lng);
@@ -191,7 +216,9 @@ export default function FanProfilePage() {
           />
 
           <div>
-            <label className="block text-xs font-bold text-[#544063] mb-1">Delivery Address</label>
+            <label className="block text-xs font-bold text-[#544063] mb-1">
+              Address {hasSeller ? "(Synced with Creator Studio)" : ""}
+            </label>
             <input
               value={addressLine}
               onChange={(e) => setAddressLine(e.target.value)}
@@ -214,15 +241,15 @@ export default function FanProfilePage() {
               className="sakura-input rounded-xl px-3 py-2 text-sm"
             />
             <input
-              maxLength={6}
+              maxLength={10}
               value={pincode}
-              onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-              placeholder="Pincode"
+              onChange={(e) => setPincode(e.target.value.replace(/[^a-zA-Z0-9 -]/g, ""))}
+              placeholder="Postal / PIN"
               className="sakura-input rounded-xl px-3 py-2 text-sm"
             />
           </div>
 
-          {msg && <p className={`text-xs font-bold ${msg.startsWith("Error") ? "text-rose-600" : "text-emerald-700"}`}>{msg}</p>}
+          {msg && <p className={`text-xs font-bold ${msg.startsWith("Error") || msg.startsWith("Please") ? "text-rose-600" : "text-emerald-700"}`}>{msg}</p>}
           <button disabled={saving} className="sakura-btn rounded-full px-6 py-2.5 text-xs font-extrabold disabled:opacity-60">
             {saving ? "Saving..." : "Save Profile & Address"}
           </button>
@@ -259,11 +286,11 @@ export default function FanProfilePage() {
 
           {/* Saved Delivery Address Preview */}
           <div className="store-card rounded-3xl p-6 space-y-2">
-            <h2 className="text-base font-black text-[#1b1124]">Saved Delivery Address</h2>
+            <h2 className="text-base font-black text-[#1b1124]">Saved Address</h2>
             {addressLine || city || pincode ? (
               <div className="rounded-2xl bg-[#fcf9fb] border border-[#f1e6ee] p-3.5 text-xs text-[#3f2c4d] space-y-1">
                 <div className="font-extrabold text-[#1b1124]">{fullName || "Recipient"}</div>
-                {phone && <div className="font-bold">Phone: +91 {phone}</div>}
+                {phone && <div className="font-bold">Phone: {phone}</div>}
                 <div>{addressLine}</div>
                 <div>{[city, stateName, pincode].filter(Boolean).join(", ")}</div>
                 {gpsLat && gpsLng && (
@@ -271,7 +298,7 @@ export default function FanProfilePage() {
                 )}
               </div>
             ) : (
-              <p className="text-xs text-[#6c6178]">No delivery address saved yet. Add your address on the left so checkout auto-fills it.</p>
+              <p className="text-xs text-[#6c6178]">No address saved yet. Add your address on the left so checkout & Creator Studio auto-fill it.</p>
             )}
           </div>
 

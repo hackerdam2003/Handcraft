@@ -4,20 +4,37 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ArtistAvatar from "@/components/ArtistAvatar";
 
+const ARTISTS_CACHE = "wishcraft_artists_dir_v21";
+
 export default function ArtistsDirectoryPage() {
   const [artists, setArtists] = useState<any[]>([]);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    try {
+      const cached = localStorage.getItem(ARTISTS_CACHE);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setArtists(parsed);
+          setLoading(false);
+        }
+      }
+    } catch {}
+
     supabase
       .from("sellers")
       .select("id, store_name, store_slug, bio, avatar_url, specialty")
       .eq("kyc_status", "approved")
       .order("created_at", { ascending: false })
       .then(({ data }) => {
-        setArtists(data || []);
+        const list = data || [];
+        setArtists(list);
         setLoading(false);
+        try {
+          localStorage.setItem(ARTISTS_CACHE, JSON.stringify(list));
+        } catch {}
       });
   }, []);
 
@@ -47,7 +64,7 @@ export default function ArtistsDirectoryPage() {
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-32 animate-pulse rounded-2xl bg-pink-100/60" />
+            <div key={n} className="h-32 rounded-2xl border border-[#f1e6ee] wc-shimmer" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
@@ -60,7 +77,7 @@ export default function ArtistsDirectoryPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((a) => (
-            <Link key={a.id} href={`/artist/${a.store_slug}`} className="sakura-card rounded-2xl p-5 flex items-start gap-4">
+            <Link key={a.id} prefetch={true} data-sfx="card" href={`/artist/${a.store_slug}`} className="store-card rounded-2xl p-5 flex items-start gap-4">
               <ArtistAvatar avatarUrl={a.avatar_url} name={a.store_name} size="lg" />
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5">

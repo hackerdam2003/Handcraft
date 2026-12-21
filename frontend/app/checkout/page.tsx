@@ -21,13 +21,27 @@ export default function CheckoutPage() {
   const [pincode, setPincode] = useState("");
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("cod");
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
+  const [upiId, setUpiId] = useState("");
+  const [upiName, setUpiName] = useState("WishCraft");
+  const [paymentUtr, setPaymentUtr] = useState("");
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const initialBag = getBag();
     setItems(initialBag);
+
+    supabase
+      .from("site_settings")
+      .select("upi_id, upi_name")
+      .eq("id", "main")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.upi_id) setUpiId(data.upi_id.trim());
+        if (data?.upi_name) setUpiName(data.upi_name.trim());
+      });
 
     if (initialBag.length > 0) {
       supabase
@@ -86,10 +100,17 @@ export default function CheckoutPage() {
       setMsg("Please enter a valid postal / PIN code (4–10 characters).");
       return;
     }
-    if (paymentMethod === "online") {
-      playSfx("error");
-      setMsg("Online UPI / Card payment (Razorpay) is activating soon. Please select Cash on Delivery to confirm your order right now.");
-      return;
+    if (paymentMethod === "upi") {
+      if (!upiId) {
+        playSfx("error");
+        setMsg("Online UPI ID is not configured by Admin yet. Please select Cash on Delivery.");
+        return;
+      }
+      if (paymentUtr.trim().length < 8) {
+        playSfx("error");
+        setMsg("Please complete UPI payment and enter your 12-digit UTR / Transaction ID.");
+        return;
+      }
     }
     if (items.length === 0) return;
 
@@ -97,16 +118,16 @@ export default function CheckoutPage() {
     try {
       const { data: liveProds } = await supabase
         .from("products")
-        .select("id, title, stock_qty")
+        .select("id, title, stock_qty, seller_id")
         .in("id", items.map((x) => x.id));
 
       if (liveProds) {
         for (const item of items) {
           const found = liveProds.find((p: any) => p.id === item.id);
           const avail = Number(found?.stock_qty ?? 0);
-          if (avail < item.qty) {
+          if (avail <= 0 || avail < item.qty) {
             playSfx("error");
-            setMsg(`Only ${avail} piece(s) left for "${item.title}". Please adjust your bag quantity.`);
+            setMsg(avail <= 0 ? `"${item.title}" is now Sold Out! Please remove it from your bag.` : `Only ${avail} piece(s) left for "${item.title}". Please adjust your bag quantity.`);
             setBusy(false);
             return;
           }
@@ -136,6 +157,7 @@ export default function CheckoutPage() {
           total_amount: grandTotal,
           delivery_pincode: cleanPin,
           payment_method: paymentMethod,
+          payment_utr: paymentMethod === "upi" ? paymentUtr.trim() : null,
           shipping_address: {
             fullName: fullName.trim(),
             phone: trimmedPhone,
@@ -146,21 +168,37 @@ export default function CheckoutPage() {
             gpsLat,
             gpsLng,
           },
-          status: "confirmed",
+          status: paymentMethod === "upi" ? "pending_payment" : "confirmed",
+          tracking_events: [
+            {
+              status: "confirmed",
+              title: "Order Confirmed",
+              note: "Artist has been notified to pack your handmade creation.",
+              at: new Date().toISOString(),
+            },
+          ],
         })
         .select()
         .single();
 
       if (error) throw error;
 
-      const lineItems = items.map((x) => ({
-        order_id: order.id,
-        product_id: x.id,
-        quantity: x.qty,
-        unit_price: x.price,
-      }));
+      const lineItems = items.map((x) => {
+        const found = liveProds?.find((p: any) => p.id === x.id);
+        return {
+          order_id: order.id,
+          product_id: x.id,
+          seller_id: found?.seller_id || null,
+          quantity: x.qty,
+          unit_price: x.price,
+          item_status: "confirmed",
+        };
+      });
       const { error: itemErr } = await supabase.from("order_items").insert(lineItems);
-      if (itemErr) console.warn("order_items insert warning:", itemErr.message);
+      if (itemErr) {
+        await supabase.from("orders").delete().eq("id", order.id);
+        throw new Error(itemErr.message || "Out of stock — could not reserve this artwork.");
+      }
 
       playSfx("success");
       clearBag();
@@ -245,24 +283,75 @@ export default function CheckoutPage() {
             <button
               type="button"
               data-sfx="tab"
-              onClick={() => setPaymentMethod("online")}
+              onClick={() => { setPaymentMethod("upi"); setMsg(""); }}
               className={`rounded-2xl border p-3.5 text-left transition ${
-                paymentMethod === "online"
+                paymentMethod === "upi"
                   ? "border-pink-400 bg-[#fff0f6] ring-2 ring-pink-200"
                   : "border-[#f1e6ee] bg-white hover:border-pink-200"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-[#1b1421]">💳 UPI / Card / NetBanking</span>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                  Soon
+                <span className="text-xs font-black text-[#1b1421]">⚡ Direct UPI Pay</span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                  {upiId ? "Instant" : "Setup Pending"}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-[#6c6178]">
-                Razorpay instant checkout activating soon after KYC verification.
+                Pay via GPay, PhonePe, or Paytm and enter your UTR / Transaction ID.
               </p>
             </button>
           </div>
+
+          {paymentMethod === "upi" && (
+            <div className="rounded-2xl border border-pink-200 bg-[#fff7fb] p-4 space-y-3">
+              {upiId ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <div className="text-[11px] text-[#6c6178]">Send exactly <strong className="accent-text">₹{grandTotal}</strong> to UPI ID:</div>
+                      <div className="font-mono text-sm font-black text-[#1b1421]">{upiId}</div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(upiId);
+                          setCopiedUpi(true);
+                          playSfx("share");
+                          setTimeout(() => setCopiedUpi(false), 2000);
+                        }}
+                        className="rounded-full border border-pink-300 bg-white px-3 py-1.5 text-[11px] font-extrabold accent-text"
+                      >
+                        {copiedUpi ? "✓ Copied" : "Copy UPI"}
+                      </button>
+                      <a
+                        href={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${grandTotal}&cu=INR&tn=${encodeURIComponent("WishCraft Order")}`}
+                        className="sakura-btn rounded-full px-3.5 py-1.5 text-[11px] font-extrabold"
+                      >
+                        Open UPI App ↗
+                      </a>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#4a3e54] mb-1">
+                      Enter 12-Digit UTR / Transaction ID *
+                    </label>
+                    <input
+                      required
+                      value={paymentUtr}
+                      onChange={(e) => setPaymentUtr(e.target.value)}
+                      placeholder="e.g. 435120987654"
+                      className="sakura-input w-full rounded-xl px-3.5 py-2 text-sm font-mono"
+                    />
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs font-bold text-amber-800">
+                  Admin has not added an official UPI ID in Settings yet. Please choose Cash on Delivery for now.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -285,7 +374,7 @@ export default function CheckoutPage() {
           </div>
           <div className="flex justify-between">
             <span>Payment Mode</span>
-            <span className="font-bold">{paymentMethod === "cod" ? "Cash on Delivery" : "Online (Soon)"}</span>
+            <span className="font-bold">{paymentMethod === "cod" ? "Cash on Delivery" : "Online UPI Pay"}</span>
           </div>
           <div className="border-t border-[#f1e6ee] pt-2 flex justify-between text-base font-black accent-text">
             <span>Total Payable</span>
@@ -294,7 +383,7 @@ export default function CheckoutPage() {
         </div>
         {msg && <p className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-bold text-rose-700">{msg}</p>}
         <button disabled={busy} className="sakura-btn w-full rounded-full py-3 text-sm font-extrabold disabled:opacity-60">
-          {busy ? "Placing Order..." : paymentMethod === "cod" ? `Confirm Claim • COD (₹${grandTotal})` : `Confirm Claim (₹${grandTotal})`}
+          {busy ? "Placing Order..." : paymentMethod === "cod" ? `Confirm Claim • COD (₹${grandTotal})` : `Submit UPI Claim (₹${grandTotal})`}
         </button>
       </div>
     </form>

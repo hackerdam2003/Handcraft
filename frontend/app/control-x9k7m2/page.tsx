@@ -34,6 +34,8 @@ export default function StandaloneAdminConsole() {
     instagram_url: "",
     discord_url: "",
     google_site_verification: "",
+    upi_id: "",
+    upi_name: "WishCraft",
   });
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -72,6 +74,8 @@ export default function StandaloneAdminConsole() {
         instagram_url: setRes.data.instagram_url || "",
         discord_url: setRes.data.discord_url || "",
         google_site_verification: setRes.data.google_site_verification || "",
+        upi_id: setRes.data.upi_id || "",
+        upi_name: setRes.data.upi_name || "WishCraft",
       });
     }
     setLoadingData(false);
@@ -199,27 +203,60 @@ export default function StandaloneAdminConsole() {
     loadAll();
   }
 
-  // ---- ORDER CRUD ----
+  // ---- ORDER CRUD + LIVE TRACKING & PICKUP ----
   async function saveOrderEdit() {
     if (!editOrder) return;
+    const prevEvents = Array.isArray(editOrder.tracking_events) ? editOrder.tracking_events : [];
+    const noteParts = [
+      editOrder.courier_name ? `Courier: ${editOrder.courier_name}` : "",
+      editOrder.awb_code ? `AWB: ${editOrder.awb_code}` : "",
+      editOrder.pickup_scheduled_at ? `Pickup: ${editOrder.pickup_scheduled_at}` : "",
+    ].filter(Boolean);
+    const nextEvents = [
+      ...prevEvents,
+      {
+        status: editOrder.status,
+        title: `Status updated: ${editOrder.status.replace(/_/g, " ")}`,
+        note: noteParts.join(" • ") || "Updated by WishCraft Dispatch",
+        at: new Date().toISOString(),
+      },
+    ];
     const { error } = await supabase
       .from("orders")
       .update({
         status: editOrder.status,
         total_amount: Number(editOrder.total_amount || 0),
         shipping_address: editOrder.shipping_address,
+        courier_name: editOrder.courier_name || null,
+        awb_code: editOrder.awb_code || null,
+        pickup_scheduled_at: editOrder.pickup_scheduled_at || null,
+        pickup_agent_info: editOrder.pickup_agent_info || null,
+        estimated_delivery: editOrder.estimated_delivery || null,
+        tracking_url: editOrder.tracking_url || null,
+        tracking_events: nextEvents,
       })
       .eq("id", editOrder.id);
     if (error) return flash(`Error: ${error.message}`);
     setEditOrder(null);
-    flash("✓ Order updated.");
+    flash("✓ Order, Courier Pickup & Live Tracking updated for Buyer & Artist!");
     loadAll();
   }
 
   async function quickOrderStatus(id: string, status: string) {
-    const { error } = await supabase.from("orders").update({ status }).eq("id", id);
+    const target = orders.find((x) => x.id === id);
+    const prevEvents = Array.isArray(target?.tracking_events) ? target.tracking_events : [];
+    const nextEvents = [
+      ...prevEvents,
+      {
+        status,
+        title: status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        note: "Updated by WishCraft Dispatch",
+        at: new Date().toISOString(),
+      },
+    ];
+    const { error } = await supabase.from("orders").update({ status, tracking_events: nextEvents }).eq("id", id);
     if (error) return flash(`Error: ${error.message}`);
-    flash(`✓ Order marked ${status}.`);
+    flash(`✓ Order marked ${status}. Buyer & Artist updated.`);
     loadAll();
   }
 
@@ -293,6 +330,8 @@ export default function StandaloneAdminConsole() {
       instagram_url: siteSettings.instagram_url.trim() || null,
       discord_url: siteSettings.discord_url.trim() || null,
       google_site_verification: cleanToken || null,
+      upi_id: siteSettings.upi_id.trim() || null,
+      upi_name: siteSettings.upi_name.trim() || "WishCraft",
       updated_at: new Date().toISOString(),
     });
     setSavingSettings(false);
@@ -676,7 +715,7 @@ export default function StandaloneAdminConsole() {
                       Order #{String(o.id).slice(0, 8)} • ₹{o.total_amount} • <span className="text-amber-300">{o.status}</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {["paid", "shipped", "delivered", "cancelled"].map((st) => (
+                      {["confirmed", "packed", "pickup_scheduled", "shipped", "out_for_delivery", "delivered", "cancelled"].map((st) => (
                         <button
                           key={st}
                           onClick={() => quickOrderStatus(o.id, st)}
@@ -694,21 +733,48 @@ export default function StandaloneAdminConsole() {
                   <div className="text-xs text-slate-400">
                     Deliver to: <strong className="text-slate-200">{a.fullName || "—"}</strong> ({a.phone || "—"}) — {a.address || "—"}, {[a.city, a.state, a.pincode].filter(Boolean).join(", ")}
                   </div>
+                  {o.payment_utr && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-300">
+                      <span>⚡ UPI Payment UTR: <strong className="font-mono text-white">{o.payment_utr}</strong></span>
+                      {o.status === "pending_payment" && (
+                        <button
+                          onClick={() => quickOrderStatus(o.id, "paid")}
+                          className="rounded-md bg-emerald-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white"
+                        >
+                          ✓ Verify UPI & Mark Paid
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {(o.courier_name || o.awb_code || o.pickup_scheduled_at) && (
+                    <div className="text-[11px] text-indigo-300">
+                      🚚 Courier: <strong>{o.courier_name || "—"}</strong> • AWB: <strong>{o.awb_code || "—"}</strong> • Pickup: <strong>{o.pickup_scheduled_at || "—"}</strong> {o.pickup_agent_info ? `• Agent: ${o.pickup_agent_info}` : ""}
+                    </div>
+                  )}
 
                   {editOrder?.id === o.id && (
                     <div className="rounded-xl border border-indigo-500/40 bg-[#0b1020] p-3.5 space-y-2.5 text-xs">
+                      <div className="text-[11px] font-extrabold text-indigo-300">Assign Shiprocket / Courier Pickup & Live Tracking</div>
                       <div className="grid sm:grid-cols-3 gap-2">
                         <input type="number" value={editOrder.total_amount ?? 0} onChange={(e) => setEditOrder({ ...editOrder, total_amount: e.target.value })} placeholder="Total ₹" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white" />
-                        <select value={editOrder.status || "pending_payment"} onChange={(e) => setEditOrder({ ...editOrder, status: e.target.value })} className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white">
-                          <option value="pending_payment">pending_payment</option>
-                          <option value="paid">paid</option>
-                          <option value="shipped">shipped</option>
+                        <select value={editOrder.status || "confirmed"} onChange={(e) => setEditOrder({ ...editOrder, status: e.target.value })} className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white">
+                          <option value="confirmed">confirmed</option>
+                          <option value="packed">packed</option>
+                          <option value="pickup_scheduled">pickup_scheduled</option>
+                          <option value="shipped">shipped (In Transit)</option>
+                          <option value="out_for_delivery">out_for_delivery</option>
                           <option value="delivered">delivered</option>
                           <option value="cancelled">cancelled</option>
                         </select>
+                        <input value={editOrder.courier_name || ""} onChange={(e) => setEditOrder({ ...editOrder, courier_name: e.target.value })} placeholder="Courier (e.g. Shiprocket / Delhivery)" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white" />
+                        <input value={editOrder.awb_code || ""} onChange={(e) => setEditOrder({ ...editOrder, awb_code: e.target.value })} placeholder="AWB Tracking Number" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white" />
+                        <input value={editOrder.pickup_scheduled_at || ""} onChange={(e) => setEditOrder({ ...editOrder, pickup_scheduled_at: e.target.value })} placeholder="Pickup Time (e.g. Tomorrow 11 AM - 2 PM)" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white" />
+                        <input value={editOrder.pickup_agent_info || ""} onChange={(e) => setEditOrder({ ...editOrder, pickup_agent_info: e.target.value })} placeholder="Pickup Agent Name & Phone" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white" />
+                        <input value={editOrder.estimated_delivery || ""} onChange={(e) => setEditOrder({ ...editOrder, estimated_delivery: e.target.value })} placeholder="ETA (e.g. 25 Dec)" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white" />
+                        <input value={editOrder.tracking_url || ""} onChange={(e) => setEditOrder({ ...editOrder, tracking_url: e.target.value })} placeholder="Live Tracking URL (optional)" className="rounded-lg border border-slate-700 bg-[#11182d] px-3 py-2 text-white sm:col-span-2" />
                       </div>
                       <div className="flex gap-2">
-                        <button onClick={saveOrderEdit} className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-extrabold text-white">Save Order</button>
+                        <button onClick={saveOrderEdit} className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-extrabold text-white">Save Tracking & Notify</button>
                         <button onClick={() => setEditOrder(null)} className="rounded-lg border border-slate-700 px-4 py-1.5 text-xs font-bold text-slate-300">Cancel</button>
                       </div>
                     </div>
@@ -889,6 +955,30 @@ export default function StandaloneAdminConsole() {
                   placeholder="https://discord.gg/yourinvite"
                   className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3.5 py-2 text-xs text-white"
                 />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-800 pt-4 space-y-3">
+              <div className="text-xs font-extrabold text-emerald-300">⚡ Direct UPI Online Payment (Checkout)</div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">Official UPI ID (e.g. yourname@okaxis)</label>
+                  <input
+                    value={siteSettings.upi_id}
+                    onChange={(e) => setSiteSettings({ ...siteSettings, upi_id: e.target.value })}
+                    placeholder="wishcraft@upi"
+                    className="w-full rounded-xl border border-emerald-500/40 bg-[#0b1020] px-3.5 py-2 text-xs text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">UPI Account / Store Name</label>
+                  <input
+                    value={siteSettings.upi_name}
+                    onChange={(e) => setSiteSettings({ ...siteSettings, upi_name: e.target.value })}
+                    placeholder="WishCraft"
+                    className="w-full rounded-xl border border-slate-700 bg-[#0b1020] px-3.5 py-2 text-xs text-white"
+                  />
+                </div>
               </div>
             </div>
 

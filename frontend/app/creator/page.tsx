@@ -24,7 +24,9 @@ export default function CreatorStudioPage() {
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [myItems, setMyItems] = useState<any[]>([]);
-  const [tab, setTab] = useState<"profile" | "upload" | "items" | "support">("profile");
+  const [tab, setTab] = useState<"profile" | "upload" | "items" | "orders" | "support">("profile");
+  const [incomingOrders, setIncomingOrders] = useState<any[]>([]);
+  const [packingId, setPackingId] = useState<string | null>(null);
   const [tickets, setTickets] = useState<any[]>([]);
   const [supName, setSupName] = useState("");
   const [supEmail, setSupEmail] = useState("");
@@ -124,12 +126,20 @@ export default function CreatorStudioPage() {
         setGpsLat(s.gps_lat ?? uRow?.gps_lat ?? null);
         setGpsLng(s.gps_lng ?? uRow?.gps_lng ?? null);
 
-        const { data: prods } = await supabase
-          .from("products")
-          .select("*")
-          .eq("seller_id", s.id)
-          .order("created_at", { ascending: false });
+        const [{ data: prods }, { data: ordItems }] = await Promise.all([
+          supabase
+            .from("products")
+            .select("*")
+            .eq("seller_id", s.id)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("order_items")
+            .select("*, products(id, title, slug, media_urls), orders(id, status, created_at, courier_name, awb_code, pickup_scheduled_at, pickup_agent_info, estimated_delivery, tracking_url, shipping_address)")
+            .eq("seller_id", s.id)
+            .order("id", { ascending: false }),
+        ]);
         setMyItems(prods || []);
+        setIncomingOrders(ordItems || []);
       } else if (uRow) {
         setPhone(uRow.phone || "");
         if (uRow.phone) setSupPhone(uRow.phone);
@@ -282,6 +292,11 @@ export default function CreatorStudioPage() {
           seller_price: numericPrice,
           stock_qty: listingMode === "showcase" ? 0 : Math.max(1, Number(stock || 1)),
           media_urls: mediaUrls,
+          materials: materials.trim() || null,
+          dimensions: dimensions.trim() || null,
+          dispatch_days: Math.max(1, Number(dispatchDays || 3)),
+          weight_grams: Math.max(10, Number(weightGrams || 250)),
+          care_instructions: careInstructions.trim() || null,
           status: "pending",
           sale_type: "direct",
         })
@@ -293,6 +308,9 @@ export default function CreatorStudioPage() {
       setTitle("");
       setDescription("");
       setPrice("");
+      setMaterials("");
+      setDimensions("");
+      setCareInstructions("");
       setMediaUrls([]);
       playSfx("success"); setUploadMsg("✓ Submitted! Your creation will go live after quick verification.");
       setTab("items");
@@ -377,12 +395,48 @@ export default function CreatorStudioPage() {
     }
   }
 
+  async function markItemPacked(orderId: string, itemId: string) {
+    setPackingId(itemId);
+    try {
+      const { error } = await supabase.rpc("creator_mark_order_packed", {
+        p_order_id: orderId,
+        p_item_id: itemId,
+      });
+      if (error) throw error;
+      setIncomingOrders((prev) =>
+        prev.map((row) =>
+          row.id === itemId
+            ? {
+                ...row,
+                item_status: "packed",
+                orders: row.orders
+                  ? {
+                      ...row.orders,
+                      status: ["confirmed", "paid", "pending_payment"].includes(row.orders.status)
+                        ? "packed"
+                        : row.orders.status,
+                    }
+                  : row.orders,
+              }
+            : row
+        )
+      );
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      alert(err.message || "Could not mark packed. Please make sure v23 SQL has been run in Supabase.");
+    } finally {
+      setPackingId(null);
+    }
+  }
+
   async function markTicketRead(ticketId: string) {
     await supabase.from("support_tickets").update({ user_read: true }).eq("id", ticketId);
     setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, user_read: true } : t)));
   }
 
   const unreadReplies = tickets.filter((t) => t.admin_reply && !t.user_read);
+  const pendingOrderCount = incomingOrders.filter((x) => (x.item_status || "confirmed") === "confirmed" && x.orders?.status !== "cancelled").length;
 
   return (
     <div className="space-y-6">
@@ -400,6 +454,27 @@ export default function CreatorStudioPage() {
           </Link>
         )}
       </div>
+
+      {pendingOrderCount > 0 && (
+        <div className="rounded-3xl border border-pink-300 bg-[#fff0f6] p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="space-y-0.5">
+            <div className="text-xs font-black accent-text">
+              🎉 New Artwork Order Received! ({pendingOrderCount} waiting to be packed)
+            </div>
+            <p className="text-[11px] text-[#544063]">
+              A fan claimed your creation! Open <strong>Orders & Pickup</strong> to pack it and check courier pickup details.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-sfx="tab"
+            onClick={() => setTab("orders")}
+            className="sakura-btn rounded-full px-4 py-2 text-xs font-extrabold shrink-0"
+          >
+            View Orders & Pickup →
+          </button>
+        </div>
+      )}
 
       {unreadReplies.length > 0 && (
         <div className="rounded-3xl border border-emerald-300 bg-emerald-50 p-4 space-y-2.5 shadow-sm">
@@ -443,7 +518,8 @@ export default function CreatorStudioPage() {
           ["profile", "1. Profile, Mobile & GPS"],
           ["upload", "2. Upload Creation"],
           ["items", `3. My Creations (${myItems.length})`],
-          ["support", unreadReplies.length > 0 ? `4. Support Chat (🔔 ${unreadReplies.length})` : "4. Support Chat"],
+          ["orders", pendingOrderCount > 0 ? `4. Orders & Pickup (🔔 ${pendingOrderCount})` : `4. Orders & Pickup (${incomingOrders.length})`],
+          ["support", unreadReplies.length > 0 ? `5. Support Chat (🔔 ${unreadReplies.length})` : "5. Support Chat"],
         ].map(([k, label]) => (
           <button
             key={k}
@@ -836,6 +912,118 @@ export default function CreatorStudioPage() {
           )}
         </div>
       )}
+      {tab === "orders" && (
+        <div className="space-y-4">
+          <div className="sakura-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-[#1b1124]">Incoming Orders & Courier Pickup ({incomingOrders.length})</h2>
+              <p className="text-xs text-[#655273]">
+                Whenever a fan orders your drawing or craft, it appears here immediately with courier pickup time & agent details.
+              </p>
+            </div>
+          </div>
+
+          {incomingOrders.length === 0 ? (
+            <div className="sakura-card rounded-3xl p-8 text-center text-xs text-[#655273]">
+              No incoming orders yet. Once a fan claims one of your creations, you will get an instant notification here.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {incomingOrders.map((row) => {
+                const ord = row.orders || {};
+                const prod = row.products || {};
+                const addr = ord.shipping_address || {};
+                const thumb = Array.isArray(prod.media_urls) ? prod.media_urls[0] : null;
+                const isPacked = row.item_status === "packed" || ["packed", "pickup_scheduled", "shipped", "out_for_delivery", "delivered"].includes(ord.status);
+
+                return (
+                  <div key={row.id} className="sakura-card rounded-3xl p-5 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f1e6ee] pb-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-14 w-14 rounded-2xl bg-pink-50 overflow-hidden border border-[#f1e6ee] shrink-0">
+                          {thumb && <img src={thumb} alt={prod.title || "Art"} className="h-full w-full object-cover" />}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-black text-[#1b1124] truncate">{prod.title || "Handmade Creation"}</div>
+                          <div className="text-xs text-[#655273]">
+                            Order #{String(ord.id || row.order_id).slice(0, 8)} • Qty: <strong>{row.quantity}</strong> • ₹{row.unit_price}
+                          </div>
+                          {ord.created_at && (
+                            <div className="text-[10px] text-[#8e8299]">
+                              Ordered on {new Date(ord.created_at).toLocaleString()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <span className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
+                        ord.status === "delivered"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : isPacked
+                          ? "bg-indigo-100 text-indigo-700"
+                          : "bg-pink-100 text-pink-700"
+                      }`}>
+                        {ord.status === "delivered"
+                          ? "✓ Delivered"
+                          : ord.status === "shipped"
+                          ? "🚚 In Transit"
+                          : ord.status === "pickup_scheduled"
+                          ? "📦 Pickup Scheduled"
+                          : isPacked
+                          ? "✓ Packed — Awaiting Pickup"
+                          : "🔔 New Order — Pack Now"}
+                      </span>
+                    </div>
+
+                    {/* Courier Pickup Info Box */}
+                    <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-3.5 space-y-1.5 text-xs">
+                      <div className="font-black text-[#1b1124]">🚚 Courier Pickup Details (Who & When)</div>
+                      {ord.courier_name || ord.pickup_scheduled_at || ord.pickup_agent_info ? (
+                        <div className="space-y-1 text-[#4a3e54]">
+                          {ord.courier_name && (
+                            <div>Courier Partner: <strong className="text-[#1b1124]">{ord.courier_name}</strong></div>
+                          )}
+                          {ord.pickup_scheduled_at && (
+                            <div>Pickup Time: <strong className="text-emerald-700">{ord.pickup_scheduled_at}</strong></div>
+                          )}
+                          {ord.pickup_agent_info && (
+                            <div>Pickup Agent: <strong className="text-[#1b1124]">{ord.pickup_agent_info}</strong></div>
+                          )}
+                          {ord.awb_code && (
+                            <div>AWB Tracking #: <strong className="font-mono text-[#1b1124]">{ord.awb_code}</strong></div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#655273]">
+                          {isPacked
+                            ? "You marked this piece Packed! WishCraft Admin / Shiprocket is scheduling your pickup agent & time — details will appear right here."
+                            : "Pack your artwork safely and tap the button below so courier pickup can be scheduled at your saved pickup address."}
+                        </p>
+                      )}
+                      {addr.city && (
+                        <div className="pt-1 text-[11px] text-[#655273]">
+                          Destination: <strong>{[addr.city, addr.state, addr.pincode].filter(Boolean).join(", ")}</strong>
+                        </div>
+                      )}
+                    </div>
+
+                    {!isPacked && ord.status !== "cancelled" && (
+                      <button
+                        type="button"
+                        disabled={packingId === row.id}
+                        onClick={() => markItemPacked(ord.id || row.order_id, row.id)}
+                        className="sakura-btn rounded-full px-5 py-2.5 text-xs font-extrabold disabled:opacity-60"
+                      >
+                        {packingId === row.id ? "Updating..." : "✓ Mark Packed & Ready for Courier Pickup"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {tab === "support" && (
         <div className="grid lg:grid-cols-2 gap-5 items-start">
           <form onSubmit={sendSupportTicket} className="sakura-card rounded-[2rem] p-5 sm:p-6 space-y-3.5">

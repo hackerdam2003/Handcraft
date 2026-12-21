@@ -132,8 +132,8 @@ export default function ProductActions({
   }
 
   async function checkDelivery() {
-    if (pincode.length !== 6) {
-      playSfx("error"); setStatusMsg("Enter a valid 6-digit pincode.");
+    if (pincode.trim().length < 4 || pincode.trim().length > 10) {
+      playSfx("error"); setStatusMsg("Enter a valid postal / PIN code (4–10 characters).");
       return;
     }
     setStatusMsg("Checking delivery...");
@@ -159,7 +159,7 @@ export default function ProductActions({
         <div className="flex items-center gap-2">
           {isOutOfStock ? (
             <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-extrabold text-rose-700">
-              Out of Stock
+              Sold Out
             </span>
           ) : stockQty <= 3 ? (
             <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-800">
@@ -194,7 +194,7 @@ export default function ProductActions({
                 className="flex items-center justify-center gap-2 rounded-full border border-pink-300 bg-[#fff0f6] py-3 text-xs font-extrabold accent-text hover:bg-[#ffe2ef] transition disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <BagIcon className="w-4 h-4" />
-                <span>{isOutOfStock ? "Collected Out" : listingMode === "free_gift" ? "Collect Gift" : "Collect Piece"}</span>
+                <span>{isOutOfStock ? "Sold Out" : listingMode === "free_gift" ? "Collect Gift" : "Collect Piece"}</span>
               </button>
               <button
                 type="button"
@@ -203,7 +203,7 @@ export default function ProductActions({
               onClick={handleBuyNow}
                 className="sakura-btn rounded-full py-3 text-xs font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                {isOutOfStock ? "Out of Stock" : listingMode === "free_gift" ? "Claim Free Gift" : "Claim Now"}
+                {isOutOfStock ? "Sold Out" : listingMode === "free_gift" ? "Claim Free Gift" : "Claim Now"}
               </button>
             </div>
           )}
@@ -211,10 +211,10 @@ export default function ProductActions({
           <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-3.5 space-y-2.5">
             <div className="flex gap-2">
               <input
-                maxLength={6}
+                maxLength={10}
                 value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                placeholder="Check delivery pincode"
+                onChange={(e) => setPincode(e.target.value.replace(/[^a-zA-Z0-9 -]/g, ""))}
+                placeholder="Check delivery postal / PIN"
                 className="sakura-input flex-1 rounded-full px-3.5 py-2 text-xs"
               />
               <button type="button" onClick={checkDelivery} className="rounded-full bg-[#1b1421] px-4 py-2 text-xs font-bold text-white">

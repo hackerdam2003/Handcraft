@@ -41,6 +41,7 @@ export default function BagPage() {
     window.location.href = "/checkout";
   }
 
+  const hasSoldOut = items.some((x) => Number(x.stock_qty ?? 1) <= 0);
   const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0);
 
   return (
@@ -57,8 +58,10 @@ export default function BagPage() {
       ) : (
         <div className="space-y-3">
           {items.map((item) => {
-            const maxStock = Math.max(1, Number(item.stock_qty ?? 1));
-            const atMax = item.qty >= maxStock;
+            const rawStock = Number(item.stock_qty ?? 1);
+            const isSoldOut = rawStock <= 0;
+            const maxStock = Math.max(1, rawStock);
+            const atMax = isSoldOut || item.qty >= maxStock;
             return (
               <div key={item.id} className="store-card rounded-2xl p-3.5 flex items-center gap-3.5">
                 <div className="h-16 w-16 rounded-xl bg-[#f5f0f6] overflow-hidden shrink-0">
@@ -73,8 +76,8 @@ export default function BagPage() {
                     <span className="text-sm font-extrabold accent-text">
                       {item.price === 0 ? "₹0 (Free Gift)" : `₹${item.price}`}
                     </span>
-                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
-                      Stock: {maxStock}
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isSoldOut ? "bg-rose-100 text-rose-700" : "text-amber-700 bg-amber-50"}`}>
+                      {isSoldOut ? "Sold Out" : `Stock: ${maxStock}`}
                     </span>
                   </div>
                 </div>
@@ -115,8 +118,8 @@ export default function BagPage() {
               <div className="text-xs text-[#665c70]">Items Subtotal (Delivery & handling at checkout)</div>
               <div className="text-xl font-extrabold text-[#18131d]">₹{subtotal}</div>
             </div>
-            <button type="button" data-sfx="collect" onClick={proceedToBuy} className="sakura-btn rounded-xl px-7 py-3 text-sm font-extrabold">
-              Proceed to Claim →
+            <button type="button" disabled={hasSoldOut} data-sfx="collect" onClick={proceedToBuy} className="sakura-btn rounded-xl px-7 py-3 text-sm font-extrabold disabled:opacity-45 disabled:cursor-not-allowed">
+              {hasSoldOut ? "Remove Sold Out Item First" : "Proceed to Claim →"}
             </button>
           </div>
         </div>

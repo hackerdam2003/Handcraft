@@ -269,7 +269,7 @@ export default function StoreHomePage() {
                   )}
                   {outOfStock ? (
                     <span className="absolute top-2.5 left-2.5 rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
-                      Out of Stock
+                      Sold Out
                     </span>
                   ) : isGift ? (
                     <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold accent-text shadow-xs">
@@ -337,7 +337,7 @@ export default function StoreHomePage() {
                         {!bagIds.has(p.id) && <BagIcon className="w-3.5 h-3.5" />}
                         <span>
                           {outOfStock
-                            ? "Collected Out"
+                            ? "Sold Out"
                             : bagIds.has(p.id)
                             ? "Claim Now →"
                             : isGift

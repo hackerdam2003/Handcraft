@@ -18,7 +18,7 @@ export default function SmoothMarquee({ artistNames = [] }: { artistNames?: stri
   const items = [...baseTags, ...dynamicTags];
 
   return (
-    <div className="wc-marquee-wrap overflow-hidden rounded-full border border-pink-200/80 bg-gradient-to-r from-[#fff0f6] via-[#ffffff] to-[#f8f0ff] py-1.5 shadow-xs select-none">
+    <div className="wc-marquee-wrap pointer-events-none overflow-hidden rounded-full border border-pink-200/80 bg-gradient-to-r from-[#fff0f6] via-[#ffffff] to-[#f8f0ff] py-1.5 shadow-xs select-none">
       <div className="wc-marquee-track flex items-center gap-6 text-[11px] font-extrabold text-[#6b466a]">
         {[0, 1].map((dup) => (
           <div key={dup} className="flex items-center gap-6 pr-6">

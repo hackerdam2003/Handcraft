@@ -7,6 +7,7 @@ import { PRESET_AVATARS, UPLOAD_CATEGORIES } from "@/lib/categories";
 import LiveCameraCapture from "@/components/LiveCameraCapture";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
 import ArtistAvatar from "@/components/ArtistAvatar";
+import { playSfx } from "@/lib/soundEngine";
 
 export default function CreatorStudioPage() {
   const [user, setUser] = useState<any>(null);
@@ -126,7 +127,7 @@ export default function CreatorStudioPage() {
       setAvatar(pub.publicUrl);
       setProfileMsg("✓ Profile photo uploaded! Click Save Profile below.");
     } catch (err: any) {
-      setProfileMsg(err.message || "Could not upload profile photo.");
+      playSfx("error"); setProfileMsg(err.message || "Could not upload profile photo.");
     } finally {
       setUploadingAvatar(false);
     }
@@ -196,9 +197,9 @@ export default function CreatorStudioPage() {
         setProfile(data);
         setSlug(data.store_slug);
       }
-      setProfileMsg("✓ Artist profile, mobile number & GPS pickup location saved!");
+      playSfx("success"); setProfileMsg("✓ Artist profile, mobile number & GPS pickup location saved!");
     } catch (err: any) {
-      setProfileMsg(err.message || "Could not save profile.");
+      playSfx("error"); setProfileMsg(err.message || "Could not save profile.");
     } finally {
       setSaving(false);
     }
@@ -249,10 +250,10 @@ export default function CreatorStudioPage() {
       setDescription("");
       setPrice("");
       setMediaUrls([]);
-      setUploadMsg("✓ Submitted! Your creation will go live after quick verification.");
+      playSfx("success"); setUploadMsg("✓ Submitted! Your creation will go live after quick verification.");
       setTab("items");
     } catch (err: any) {
-      setUploadMsg(err.message || "Upload failed.");
+      playSfx("error"); setUploadMsg(err.message || "Upload failed.");
     } finally {
       setSaving(false);
     }
@@ -288,9 +289,9 @@ export default function CreatorStudioPage() {
       if (error) throw error;
       setTickets((prev) => [data, ...prev]);
       setSupMsg("");
-      setSupStatus("✓ Sent to Admin Inbox! You will receive a notification here once Admin replies.");
+      playSfx("success"); setSupStatus("✓ Sent to Admin Inbox! You will receive a notification here once Admin replies.");
     } catch (err: any) {
-      setSupStatus(err.message || "Could not send message.");
+      playSfx("error"); setSupStatus(err.message || "Could not send message.");
     } finally {
       setSendingTicket(false);
     }
@@ -366,6 +367,7 @@ export default function CreatorStudioPage() {
         ].map(([k, label]) => (
           <button
             key={k}
+            data-sfx="tab"
             onClick={() => setTab(k as any)}
             className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
               tab === k ? "sakura-btn" : "border border-white/85 bg-white/75 text-[#544063]"

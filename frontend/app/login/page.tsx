@@ -3,6 +3,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { playSfx } from "@/lib/soundEngine";
 import {
   checkPasswordStrength,
   friendlyAuthError,

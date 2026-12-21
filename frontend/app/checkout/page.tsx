@@ -4,6 +4,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { BagItem, clearBag, getBag, syncBagStocks } from "@/lib/cart";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
+import { playSfx } from "@/lib/soundEngine";
 
 const DELIVERY_FEE = 79;
 const HANDLING_FEE = 29;
@@ -73,15 +74,15 @@ export default function CheckoutPage() {
     const cleanPhone = phone.replace(/\D/g, "");
     const cleanPin = pincode.replace(/\D/g, "");
     if (cleanPhone.length !== 10) {
-      setMsg("Please enter a valid 10-digit mobile number.");
+      playSfx("error"); setMsg("Please enter a valid 10-digit mobile number.");
       return;
     }
     if (cleanPin.length !== 6) {
-      setMsg("Please enter a valid 6-digit delivery pincode.");
+      playSfx("error"); setMsg("Please enter a valid 6-digit delivery pincode.");
       return;
     }
     if (paymentMethod === "online") {
-      setMsg("Online UPI / Card payment (Razorpay) is activating soon. Please select Cash on Delivery to confirm your order right now.");
+      playSfx("error"); setMsg("Online UPI / Card payment (Razorpay) is activating soon. Please select Cash on Delivery to confirm your order right now.");
       return;
     }
     if (items.length === 0) return;
@@ -155,10 +156,10 @@ export default function CheckoutPage() {
       const { error: itemErr } = await supabase.from("order_items").insert(lineItems);
       if (itemErr) console.warn("order_items insert warning:", itemErr.message);
 
-      clearBag();
+      playSfx("success"); clearBag();
       window.location.href = `/orders?placed=${order.id}`;
     } catch (err: any) {
-      setMsg(err.message || "Could not create order.");
+      playSfx("error"); setMsg(err.message || "Could not create order.");
     } finally {
       setBusy(false);
     }
@@ -214,6 +215,7 @@ export default function CheckoutPage() {
           <div className="grid sm:grid-cols-2 gap-3">
             <button
               type="button"
+              data-sfx="tab"
               onClick={() => { setPaymentMethod("cod"); setMsg(""); }}
               className={`rounded-2xl border p-3.5 text-left transition ${
                 paymentMethod === "cod"
@@ -234,6 +236,7 @@ export default function CheckoutPage() {
 
             <button
               type="button"
+              data-sfx="tab"
               onClick={() => setPaymentMethod("online")}
               className={`rounded-2xl border p-3.5 text-left transition ${
                 paymentMethod === "online"

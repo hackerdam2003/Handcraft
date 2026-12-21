@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ArtistAvatar from "@/components/ArtistAvatar";
+import { playSfx } from "@/lib/soundEngine";
 
 export default function ArtistProfilePage() {
   const params = useParams();
@@ -98,7 +99,7 @@ export default function ArtistProfilePage() {
         .eq("seller_id", artist.id)
         .eq("user_id", auth.user.id);
       if (error) {
-        setFollowErr(error.message);
+        playSfx("error"); setFollowErr(error.message);
         return;
       }
       setFollowing(false);
@@ -107,7 +108,7 @@ export default function ArtistProfilePage() {
         .from("seller_follows")
         .insert({ seller_id: artist.id, user_id: auth.user.id });
       if (error && !error.message.toLowerCase().includes("duplicate")) {
-        setFollowErr(error.message);
+        playSfx("error"); setFollowErr(error.message);
         return;
       }
       setFollowing(true);
@@ -193,7 +194,7 @@ export default function ArtistProfilePage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                data-sfx="success"
+                data-sfx={following ? "unlike" : "success"}
                 onClick={toggleFollow}
                 className={
                   following
@@ -205,6 +206,7 @@ export default function ArtistProfilePage() {
               </button>
               <button
                 type="button"
+                data-sfx="share"
                 onClick={handleShare}
                 className="inline-flex items-center gap-1.5 rounded-full border border-pink-200 bg-white px-4 py-2 text-xs font-bold text-[#5b4668] hover:border-pink-400 transition"
               >
@@ -243,6 +245,7 @@ export default function ArtistProfilePage() {
         ].map(([k, label]) => (
           <button
             key={k}
+            data-sfx="tab"
             onClick={() => setTab(k as any)}
             className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${
               tab === k ? "sakura-btn" : "border border-pink-200 bg-white/85 text-[#5b4668]"

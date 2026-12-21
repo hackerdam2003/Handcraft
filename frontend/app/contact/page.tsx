@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { playSfx } from "@/lib/soundEngine";
 
 const SUBJECTS = [
   "General Question",
@@ -57,7 +58,7 @@ export default function ContactUsPage() {
     setStatusMsg("");
     const cleanPhone = phone.replace(/\D/g, "");
     if (cleanPhone && cleanPhone.length !== 10) {
-      setStatusMsg("Please enter a valid 10-digit mobile number.");
+      playSfx("error"); setStatusMsg("Please enter a valid 10-digit mobile number.");
       return;
     }
     if (!message.trim()) return;
@@ -81,9 +82,9 @@ export default function ContactUsPage() {
       if (error) throw error;
       if (data && user) setMyTickets((prev) => [data, ...prev]);
       setMessage("");
-      setStatusMsg("✓ Your message has been sent to the WishCraft Support Team! We will reply shortly.");
+      playSfx("success"); setStatusMsg("✓ Your message has been sent to the WishCraft Support Team! We will reply shortly.");
     } catch (err: any) {
-      setStatusMsg(err.message || "Could not send message. Please try again.");
+      playSfx("error"); setStatusMsg(err.message || "Could not send message. Please try again.");
     } finally {
       setBusy(false);
     }

@@ -4,7 +4,9 @@ import { playSfx } from "@/lib/soundEngine";
 
 export default function SoundProvider() {
   useEffect(() => {
-    function handlePointerDown(e: MouseEvent) {
+    let lastErrorTs = 0;
+
+    function handleClick(e: MouseEvent) {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
@@ -19,14 +21,47 @@ export default function SoundProvider() {
         return;
       }
 
-      const clickable = target.closest("button, a, [role='button'], label");
-      if (clickable) {
-        playSfx("tap");
+      // Disabled buttons give a subtle error bonk if tapped
+      const btn = target.closest("button") as HTMLButtonElement | null;
+      if (btn) {
+        if (btn.disabled) {
+          playSfx("error");
+        } else {
+          playSfx("tap");
+        }
+        return;
+      }
+
+      // Links get an airy navigation glide sound
+      const link = target.closest("a");
+      if (link) {
+        playSfx("nav");
+        return;
+      }
+
+      // Select dropdowns get a crisp tab pluck
+      const sel = target.closest("select");
+      if (sel) {
+        playSfx("tab");
       }
     }
 
-    document.addEventListener("click", handlePointerDown, { passive: true });
-    return () => document.removeEventListener("click", handlePointerDown);
+    // Automatically play distinct Error sound whenever any form validation fails!
+    function handleInvalid() {
+      if (window.location.pathname.startsWith("/control-x9k7m2")) return;
+      const now = Date.now();
+      if (now - lastErrorTs > 250) {
+        lastErrorTs = now;
+        playSfx("error");
+      }
+    }
+
+    document.addEventListener("click", handleClick, { passive: true });
+    document.addEventListener("invalid", handleInvalid, true);
+    return () => {
+      document.removeEventListener("click", handleClick);
+      document.removeEventListener("invalid", handleInvalid, true);
+    };
   }, []);
 
   return null;

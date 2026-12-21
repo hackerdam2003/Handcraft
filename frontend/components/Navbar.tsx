@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { BagItem, getBag, removeFromBag, syncBagStocks, updateBagQty } from "@/lib/cart";
-import { isSoundEnabled, playSfx, setSoundEnabled } from "@/lib/soundEngine";
+import ArtistAvatar from "./ArtistAvatar";
 import { BagIcon, CloseIcon, HeartIcon, MenuIcon, SparkleIcon, UserIcon } from "./Icons";
 
 export default function Navbar() {
@@ -15,10 +15,8 @@ export default function Navbar() {
   const [bagItems, setBagItems] = useState<BagItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
-  const [sfxOn, setSfxOn] = useState(true);
 
   useEffect(() => {
-    setSfxOn(isSoundEnabled());
     const syncBag = () => setBagItems(getBag());
     syncBag();
     window.addEventListener("wishcraft-bag-updated", syncBag);
@@ -131,9 +129,13 @@ export default function Navbar() {
                 aria-label="My Profile"
                 className="relative flex items-center gap-2 rounded-full border border-pink-200 bg-[#fff0f6] pl-1 pr-3 py-1 text-xs font-extrabold text-[#1b1421] hover:border-pink-400 transition"
               >
-                <span className="sakura-btn flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black">
-                  {avatar && avatar.length <= 2 ? avatar : initials}
-                </span>
+                {avatar ? (
+                  <ArtistAvatar avatarUrl={avatar} name={displayName} size="sm" />
+                ) : (
+                  <span className="sakura-btn flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black">
+                    {initials}
+                  </span>
+                )}
                 <span className="max-w-[78px] truncate">{displayName}</span>
                 <span className="absolute -top-0.5 left-6 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
               </Link>
@@ -154,38 +156,6 @@ export default function Navbar() {
             >
               <HeartIcon className="w-4 h-4" />
             </Link>
-
-            <button
-              type="button"
-              data-sfx="none"
-              onClick={() => {
-                const next = !sfxOn;
-                setSfxOn(next);
-                setSoundEnabled(next);
-                if (next) playSfx("like");
-              }}
-              aria-label={sfxOn ? "Mute Sound Effects" : "Enable Sound Effects"}
-              title={sfxOn ? "Sound Effects ON" : "Sound Effects OFF"}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition active:scale-90 ${
-                sfxOn
-                  ? "border-pink-200 bg-[#fff0f6] accent-text"
-                  : "border-[#f1e6ee] bg-white text-[#8e8299]"
-              }`}
-            >
-              {sfxOn ? (
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </svg>
-              ) : (
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <line x1="23" y1="9" x2="17" y2="15" />
-                  <line x1="17" y1="9" x2="23" y2="15" />
-                </svg>
-              )}
-            </button>
 
             <button
               type="button"
@@ -230,7 +200,7 @@ export default function Navbar() {
       {/* Slide-Out My Bag Drawer */}
       {bagOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="wc-backdrop-fade fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setBagOpen(false)} />
+          <div className="wc-backdrop-fade fixed inset-0 bg-black/35 backdrop-blur-xs" data-sfx="close" onClick={() => setBagOpen(false)} />
           <aside className="wc-drawer-slide relative z-10 flex h-full w-80 max-w-[88vw] flex-col bg-white shadow-2xl rounded-l-3xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#f1e6ee] px-5 py-4">
               <div>
@@ -243,7 +213,7 @@ export default function Navbar() {
               </div>
               <button
                 type="button"
-                onClick={() => setBagOpen(false)}
+                data-sfx="close" onClick={() => setBagOpen(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-[#fcf9fb] text-[#1b1421]"
               >
                 <CloseIcon className="w-4 h-4" />
@@ -260,7 +230,7 @@ export default function Navbar() {
                   <p className="text-xs text-[#6c6178]">Add handmade crafts or free gift drops here.</p>
                   <button
                     type="button"
-                    onClick={() => setBagOpen(false)}
+                    data-sfx="close" onClick={() => setBagOpen(false)}
                     className="sakura-btn rounded-full px-6 py-2.5 text-xs font-extrabold"
                   >
                     Explore Drops
@@ -275,7 +245,7 @@ export default function Navbar() {
                     <div className="min-w-0 flex-1">
                       <Link
                         href={`/product/${item.slug}`}
-                        onClick={() => setBagOpen(false)}
+                        data-sfx="close" onClick={() => setBagOpen(false)}
                         className="truncate block text-xs font-bold text-[#1b1421]"
                       >
                         {item.title}
@@ -284,18 +254,18 @@ export default function Navbar() {
                         {item.price === 0 ? "₹0 (Free Gift)" : `₹${item.price}`}
                       </div>
                       <div className="mt-1.5 flex items-center gap-2">
-                        <button type="button" onClick={() => updateBagQty(item.id, -1)} className="h-6 w-6 rounded-full bg-[#fcf9fb] border border-[#f1e6ee] text-xs font-bold">-</button>
+                        <button type="button" data-sfx="qty_down" onClick={() => updateBagQty(item.id, -1)} className="h-6 w-6 rounded-full bg-[#fcf9fb] border border-[#f1e6ee] text-xs font-bold">-</button>
                         <span className="text-xs font-bold">{item.qty}</span>
                         <button
                           type="button"
                           disabled={item.qty >= Math.max(1, Number(item.stock_qty ?? 1))}
-                          onClick={() => updateBagQty(item.id, 1)}
+                          data-sfx="qty_up" onClick={() => updateBagQty(item.id, 1)}
                           className="h-6 w-6 rounded-full bg-[#fcf9fb] border border-[#f1e6ee] text-xs font-bold disabled:opacity-35 disabled:cursor-not-allowed"
                         >+</button>
                         {item.qty >= Math.max(1, Number(item.stock_qty ?? 1)) && (
                           <span className="text-[10px] font-bold text-amber-700">Max {Math.max(1, Number(item.stock_qty ?? 1))}</span>
                         )}
-                        <button type="button" onClick={() => removeFromBag(item.id)} className="ml-auto text-[10px] font-bold text-[#8e8299]">Remove</button>
+                        <button type="button" data-sfx="remove" onClick={() => removeFromBag(item.id)} className="ml-auto text-[10px] font-bold text-[#8e8299]">Remove</button>
                       </div>
                     </div>
                   </div>
@@ -307,14 +277,14 @@ export default function Navbar() {
               <div className="border-t border-[#f1e6ee] p-4 space-y-2">
                 <button
                   type="button"
-                  onClick={handleCheckout}
+                  data-sfx="collect" onClick={handleCheckout}
                   className="sakura-btn w-full rounded-full py-3 text-xs font-extrabold tracking-wide"
                 >
                   Proceed to Claim • ₹{bagSubtotal}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBagOpen(false)}
+                  data-sfx="close" onClick={() => setBagOpen(false)}
                   className="w-full rounded-full border border-[#f1e6ee] py-2.5 text-xs font-bold text-[#6c6178]"
                 >
                   Keep Exploring
@@ -328,14 +298,18 @@ export default function Navbar() {
       {/* Right-Side 3-Line Account & Navigation Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="wc-backdrop-fade fixed inset-0 bg-black/35 backdrop-blur-xs" onClick={() => setDrawerOpen(false)} />
+          <div className="wc-backdrop-fade fixed inset-0 bg-black/35 backdrop-blur-xs" data-sfx="close" onClick={() => setDrawerOpen(false)} />
           <aside className="wc-drawer-slide relative z-10 flex h-full w-80 max-w-[85vw] flex-col bg-white shadow-2xl rounded-l-3xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#f1e6ee] px-5 py-4">
               {user ? (
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="sakura-btn flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold shrink-0">
-                    {avatar && avatar.length <= 2 ? avatar : initials}
-                  </div>
+                  {avatar ? (
+                    <ArtistAvatar avatarUrl={avatar} name={displayName} size="md" />
+                  ) : (
+                    <div className="sakura-btn flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold shrink-0">
+                      {initials}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <div className="truncate text-sm font-extrabold text-[#1b1421]">{displayName}</div>
                     <div className="truncate text-[11px] text-[#6c6178]">{user.email}</div>
@@ -351,7 +325,7 @@ export default function Navbar() {
               )}
               <button
                 type="button"
-                onClick={() => setDrawerOpen(false)}
+                data-sfx="close" onClick={() => setDrawerOpen(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-[#fcf9fb] text-[#1b1421]"
               >
                 <CloseIcon className="w-4 h-4" />
@@ -362,37 +336,37 @@ export default function Navbar() {
               {!user ? (
                 <>
                   <div className="grid grid-cols-2 gap-2">
-                    <Link href="/login" onClick={() => setDrawerOpen(false)} className="sakura-btn rounded-full py-2.5 text-center text-xs font-extrabold">
+                    <Link href="/login" data-sfx="close" onClick={() => setDrawerOpen(false)} className="sakura-btn rounded-full py-2.5 text-center text-xs font-extrabold">
                       Fan Sign In
                     </Link>
-                    <Link href="/creator/login" onClick={() => setDrawerOpen(false)} className="rounded-full border border-[#f1e6ee] bg-[#fcf9fb] py-2.5 text-center text-xs font-extrabold text-[#1b1421]">
+                    <Link href="/creator/login" data-sfx="close" onClick={() => setDrawerOpen(false)} className="rounded-full border border-[#f1e6ee] bg-[#fcf9fb] py-2.5 text-center text-xs font-extrabold text-[#1b1421]">
                       Artist Portal
                     </Link>
                   </div>
                   <div className="space-y-1">
-                    <Link href="/" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Explore Drops</Link>
-                    <Link href="/artists" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Artists</Link>
-                    <Link href="/bag" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Bag ({bagCount})</Link>
+                    <Link href="/" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Explore Drops</Link>
+                    <Link href="/artists" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Artists</Link>
+                    <Link href="/bag" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Bag ({bagCount})</Link>
                   </div>
                 </>
               ) : role === "seller" ? (
                 <div className="space-y-1">
-                  <Link href="/creator" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Creator Studio</Link>
+                  <Link href="/creator" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Creator Studio</Link>
                   {artistSlug && (
-                    <Link href={`/artist/${artistSlug}`} onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Public Portfolio</Link>
+                    <Link href={`/artist/${artistSlug}`} data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Public Portfolio</Link>
                   )}
-                  <Link href="/" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Explore Drops</Link>
-                  <Link href="/orders" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Orders & Addresses</Link>
-                  <Link href="/profile" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Settings (Phone & GPS)</Link>
+                  <Link href="/" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Explore Drops</Link>
+                  <Link href="/orders" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Orders & Addresses</Link>
+                  <Link href="/profile" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Settings (Phone & GPS)</Link>
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <Link href="/profile" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Profile & Saved Address</Link>
-                  <Link href="/orders" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Order History & Tracking</Link>
-                  <Link href="/bag" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Bag ({bagCount})</Link>
-                  <Link href="/artists" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Artists</Link>
+                  <Link href="/profile" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Profile & Saved Address</Link>
+                  <Link href="/orders" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Order History & Tracking</Link>
+                  <Link href="/bag" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">My Bag ({bagCount})</Link>
+                  <Link href="/artists" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl px-3.5 py-2.5 hover:bg-[#fff0f6]">Artists</Link>
                   <div className="pt-2">
-                    <Link href="/creator/login" onClick={() => setDrawerOpen(false)} className="block rounded-2xl border border-pink-200 bg-[#fff0f6] px-3.5 py-2.5 text-xs font-extrabold accent-text">
+                    <Link href="/creator/login" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-2xl border border-pink-200 bg-[#fff0f6] px-3.5 py-2.5 text-xs font-extrabold accent-text">
                       Artist Portal →
                     </Link>
                   </div>
@@ -400,10 +374,10 @@ export default function Navbar() {
               )}
 
               <div className="border-t border-[#f1e6ee] pt-3 space-y-1 text-xs text-[#6c6178]">
-                <Link href="/terms" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Terms & Conditions</Link>
-                <Link href="/ip-policy" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Community Art & IP Policy</Link>
-                <Link href="/privacy" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Privacy Policy</Link>
-                <Link href="/contact" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb] font-extrabold accent-text">Contact Us & Help</Link>
+                <Link href="/terms" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Terms & Conditions</Link>
+                <Link href="/ip-policy" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Community Art & IP Policy</Link>
+                <Link href="/privacy" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb]">Privacy Policy</Link>
+                <Link href="/contact" data-sfx="close" onClick={() => setDrawerOpen(false)} className="block rounded-xl px-3.5 py-1.5 hover:bg-[#fcf9fb] font-extrabold accent-text">Contact Us & Help</Link>
               </div>
             </div>
 

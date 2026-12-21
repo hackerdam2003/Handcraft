@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { addToBag, getBag } from "@/lib/cart";
 import { BagIcon, HeartIcon } from "@/components/Icons";
+import { playSfx } from "@/lib/soundEngine";
 
 const HANDLING_FEE = 29;
 
@@ -109,7 +110,7 @@ export default function ProductActions({
         .eq("product_id", productId)
         .eq("user_id", auth.user.id);
       if (error) {
-        setLikeErr(error.message);
+        playSfx("error"); setLikeErr(error.message);
         return;
       }
       setLiked(false);
@@ -118,7 +119,7 @@ export default function ProductActions({
         .from("product_likes")
         .insert({ product_id: productId, user_id: auth.user.id });
       if (error && !error.message.toLowerCase().includes("duplicate")) {
-        setLikeErr(error.message);
+        playSfx("error"); setLikeErr(error.message);
         return;
       }
       setLiked(true);
@@ -132,7 +133,7 @@ export default function ProductActions({
 
   async function checkDelivery() {
     if (pincode.length !== 6) {
-      setStatusMsg("Enter a valid 6-digit pincode.");
+      playSfx("error"); setStatusMsg("Enter a valid 6-digit pincode.");
       return;
     }
     setStatusMsg("Checking delivery...");
@@ -247,7 +248,7 @@ export default function ProductActions({
 
       <button
         type="button"
-        data-sfx="like"
+        data-sfx={liked ? "unlike" : "like"}
         onClick={toggleLike}
         className="w-full flex items-center justify-center gap-2 rounded-full border border-[#f1e6ee] bg-white py-2.5 text-xs font-extrabold text-[#4a3e54] hover:border-pink-300 transition"
       >

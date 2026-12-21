@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light;
+  color-scheme: only light !important;
+  forced-color-adjust: none;
   --accent: #ff3b82;
   --accent-2: #ff70a6;
   --accent-soft: #fff0f6;
@@ -15,7 +16,8 @@
 }
 
 html {
-  color-scheme: light;
+  color-scheme: only light !important;
+  forced-color-adjust: none;
   scroll-behavior: smooth;
   -webkit-tap-highlight-color: transparent;
 }
@@ -119,10 +121,7 @@ body {
   will-change: transform;
 }
 
-.wc-marquee-wrap:hover .wc-marquee-track,
-.wc-marquee-wrap:active .wc-marquee-track {
-  animation-play-state: paused;
-}
+/* Marquee glides continuously without freezing on mobile tap */
 
 @keyframes wc-fade-up {
   0% {

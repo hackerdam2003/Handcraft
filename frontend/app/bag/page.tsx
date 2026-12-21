@@ -81,6 +81,7 @@ export default function BagPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    data-sfx="qty_down"
                     onClick={() => updateBagQty(item.id, -1)}
                     className="h-7 w-7 rounded-lg border border-[#eee6ef] bg-[#faf8fa] text-xs font-bold"
                   >
@@ -90,6 +91,7 @@ export default function BagPage() {
                   <button
                     type="button"
                     disabled={atMax}
+                    data-sfx="qty_up"
                     onClick={() => updateBagQty(item.id, 1)}
                     className="h-7 w-7 rounded-lg border border-[#eee6ef] bg-[#faf8fa] text-xs font-bold disabled:opacity-35 disabled:cursor-not-allowed"
                   >
@@ -97,6 +99,7 @@ export default function BagPage() {
                   </button>
                   <button
                     type="button"
+                    data-sfx="remove"
                     onClick={() => removeFromBag(item.id)}
                     className="ml-1 text-[11px] font-bold text-[#8e8299] hover:text-rose-600"
                   >
@@ -112,7 +115,7 @@ export default function BagPage() {
               <div className="text-xs text-[#665c70]">Items Subtotal (Delivery & handling at checkout)</div>
               <div className="text-xl font-extrabold text-[#18131d]">₹{subtotal}</div>
             </div>
-            <button type="button" onClick={proceedToBuy} className="sakura-btn rounded-xl px-7 py-3 text-sm font-extrabold">
+            <button type="button" data-sfx="collect" onClick={proceedToBuy} className="sakura-btn rounded-xl px-7 py-3 text-sm font-extrabold">
               Proceed to Claim →
             </button>
           </div>

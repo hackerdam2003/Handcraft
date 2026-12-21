@@ -65,6 +65,7 @@ export default function FeaturedCarousel({ items }: { items: any[] }) {
           return (
             <Link
               key={p.id}
+              data-sfx="card"
               href={`/product/${p.slug}`}
               onClick={(e) => {
                 if (moved.current) e.preventDefault();

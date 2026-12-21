@@ -4,6 +4,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { CRAFT_CATEGORIES } from "@/lib/categories";
 import { addToBag, getBag } from "@/lib/cart";
+import { playSfx } from "@/lib/soundEngine";
 import { BagIcon, HeartIcon, SearchIcon, VerifiedStarIcon } from "@/components/Icons";
 import ArtistAvatar from "@/components/ArtistAvatar";
 import SmoothMarquee from "@/components/SmoothMarquee";
@@ -206,6 +207,7 @@ export default function StoreHomePage() {
         {CRAFT_CATEGORIES.map((cat) => (
           <button
             key={cat}
+            data-sfx="tab"
             onClick={() => setCategory(cat)}
             className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
               category === cat
@@ -250,6 +252,7 @@ export default function StoreHomePage() {
             return (
               <Link
                 key={p.id}
+                data-sfx="card"
                 href={`/product/${p.slug}`}
                 style={{ animationDelay: `${Math.min(idx * 35, 280)}ms` }}
                 className="store-card wc-fade-up group overflow-hidden rounded-3xl flex flex-col"
@@ -303,7 +306,7 @@ export default function StoreHomePage() {
                       <button
                         type="button"
                         onClick={(e) => handleCardLike(e, p)}
-                        data-sfx="like"
+                        data-sfx={isLiked ? "unlike" : "like"}
                         aria-label="Like creation"
                         className="relative inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold text-[#6c6178] hover:bg-pink-50 active:scale-90 transition"
                       >

@@ -4,13 +4,16 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { PRESET_AVATARS } from "@/lib/categories";
 import GpsLocationPicker from "@/components/GpsLocationPicker";
+import ArtistAvatar from "@/components/ArtistAvatar";
+import { isSoundEnabled, playSfx, setSoundEnabled } from "@/lib/soundEngine";
 
 export default function FanProfilePage() {
   const [user, setUser] = useState<any>(null);
   const [role, setRole] = useState("customer");
   const [fullName, setFullName] = useState("");
   const [bio, setBio] = useState("");
-  const [avatar, setAvatar] = useState("✦");
+  const [avatar, setAvatar] = useState("kawaii:sakura");
+  const [sfxOn, setSfxOn] = useState(true);
   const [phone, setPhone] = useState("");
   const [addressLine, setAddressLine] = useState("");
   const [city, setCity] = useState("");
@@ -23,6 +26,7 @@ export default function FanProfilePage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    setSfxOn(isSoundEnabled());
     async function load() {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) {
@@ -41,7 +45,7 @@ export default function FanProfilePage() {
         setRole(u.role || "customer");
         setFullName(u.full_name || fallbackName);
         setBio(u.bio || "");
-        setAvatar(u.avatar_url || "✦");
+        setAvatar(u.avatar_url || "kawaii:sakura");
         setPhone(u.phone || "");
         setAddressLine(u.address_line || "");
         setCity(u.city || "");
@@ -68,7 +72,7 @@ export default function FanProfilePage() {
     setMsg("");
     const cleanPhone = phone.replace(/\D/g, "");
     if (cleanPhone && cleanPhone.length !== 10) {
-      setMsg("Please enter a valid 10-digit mobile number.");
+      playSfx("error"); setMsg("Please enter a valid 10-digit mobile number.");
       return;
     }
     setSaving(true);
@@ -87,7 +91,7 @@ export default function FanProfilePage() {
       gps_lng: gpsLng,
     });
     setSaving(false);
-    setMsg(error ? `Error: ${error.message}` : "✓ Profile, mobile number & delivery address saved!");
+    playSfx(error ? "error" : "success"); setMsg(error ? `Error: ${error.message}` : "✓ Profile, mobile number & delivery address saved!");
   }
 
   return (
@@ -96,9 +100,7 @@ export default function FanProfilePage() {
       {user && (
         <div className="store-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="sakura-btn flex h-12 w-12 items-center justify-center rounded-full text-lg font-black shrink-0">
-              {avatar && avatar.length <= 2 ? avatar : (fullName || "U").slice(0, 2).toUpperCase()}
-            </div>
+            <ArtistAvatar avatarUrl={avatar} name={fullName || "User"} size="md" />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg font-black text-[#1b1124] truncate">{fullName || "My Account"}</h1>
@@ -126,16 +128,17 @@ export default function FanProfilePage() {
         <form onSubmit={save} className="store-card rounded-3xl p-6 space-y-4">
           <h2 className="text-base font-black text-[#1b1124]">Profile & Default Delivery Address</h2>
           <div className="flex flex-wrap gap-2">
-            {PRESET_AVATARS.map((emo) => (
+            {PRESET_AVATARS.map((iconId) => (
               <button
                 type="button"
-                key={emo}
-                onClick={() => setAvatar(emo)}
-                className={`h-9 w-9 rounded-full text-base font-bold transition ${
-                  avatar === emo ? "sakura-btn scale-110" : "bg-[#fcf9fb] border border-[#f1e6ee] text-[#544063]"
+                key={iconId}
+                data-sfx="boing"
+                onClick={() => setAvatar(iconId)}
+                className={`rounded-full p-0.5 transition active:scale-90 ${
+                  avatar === iconId ? "ring-2 ring-pink-500 scale-110 shadow-sm" : "opacity-85 hover:opacity-100"
                 }`}
               >
-                {emo}
+                <ArtistAvatar avatarUrl={iconId} name="Icon" size="sm" />
               </button>
             ))}
           </div>
@@ -226,6 +229,34 @@ export default function FanProfilePage() {
         </form>
 
         <div className="space-y-5">
+          {/* App Sound Settings */}
+          <div className="store-card rounded-3xl p-5 flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-black text-[#1b1124]">Sound Effects</h2>
+              <p className="text-[11px] text-[#6c6178]">Cute chimes & click sounds across the site</p>
+            </div>
+            <button
+              type="button"
+              data-sfx="none"
+              onClick={() => {
+                const next = !sfxOn;
+                setSfxOn(next);
+                setSoundEnabled(next);
+                if (next) playSfx("like");
+              }}
+              aria-pressed={sfxOn}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition ${
+                sfxOn ? "bg-[#ff3b82]" : "bg-[#d8ced9]"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  sfxOn ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+
           {/* Saved Delivery Address Preview */}
           <div className="store-card rounded-3xl p-6 space-y-2">
             <h2 className="text-base font-black text-[#1b1124]">Saved Delivery Address</h2>
@@ -262,9 +293,7 @@ export default function FanProfilePage() {
                     href={`/artist/${a.store_slug}`}
                     className="flex items-center gap-3 rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-3 hover:bg-[#fff0f6] transition"
                   >
-                    <span className="sakura-btn flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold">
-                      {(a.store_name || "A").slice(0, 2).toUpperCase()}
-                    </span>
+                    <ArtistAvatar avatarUrl={a.avatar_url} name={a.store_name} size="md" />
                     <div>
                       <div className="text-sm font-bold text-[#1b1124]">{a.store_name}</div>
                       <div className="text-[11px] text-[#655273]">{a.specialty}</div>

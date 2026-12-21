@@ -50,6 +50,7 @@ function OrdersInner() {
   const [savingAddr, setSavingAddr] = useState(false);
   const [liveTrack, setLiveTrack] = useState<Record<string, any>>({});
   const [trackingBusy, setTrackingBusy] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   async function fetchOrders(userId: string) {
     const { data: list } = await supabase
@@ -70,6 +71,24 @@ function OrdersInner() {
       await fetchOrders(data.user.id);
     });
   }, []);
+
+  async function cancelOrder(orderId: string) {
+    if (!window.confirm("Cancel this order? Stock will be automatically restored to the Artist.")) return;
+    setCancellingId(orderId);
+    try {
+      const { error } = await supabase.rpc("buyer_cancel_order", { p_order_id: orderId });
+      if (error) throw error;
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, status: "cancelled" } : o))
+      );
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      alert(err.message || "Could not cancel order. Make sure v25 SQL is applied in Supabase.");
+    } finally {
+      setCancellingId(null);
+    }
+  }
 
   async function refreshLiveTracking(order: any) {
     if (!order.awb_code) return;
@@ -170,6 +189,7 @@ function OrdersInner() {
             };
             const stepIdx = getStepIndex(o.status);
             const canEditAddress = ["pending_payment", "confirmed", "paid"].includes(o.status || "");
+            const canCancel = ["pending_payment", "confirmed", "paid", "packed"].includes(o.status || "");
             const items = o.order_items || [];
             const events = Array.isArray(o.tracking_events) ? o.tracking_events : [];
             const live = liveTrack[o.id];
@@ -185,12 +205,32 @@ function OrdersInner() {
                     <div className="text-[11px] text-[#6c6178]">
                       Placed on {new Date(o.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                     </div>
+                    {o.razorpay_payment_id && (
+                      <div className="text-[10px] font-bold text-emerald-700 font-mono">
+                        ✓ Razorpay ID: {o.razorpay_payment_id}
+                      </div>
+                    )}
+                    {o.payment_utr && !o.razorpay_payment_id && (
+                      <div className="text-[10px] font-bold text-emerald-700 font-mono">
+                        ⚡ UPI UTR: {o.payment_utr}
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={`rounded-full border px-3 py-1 text-[11px] font-extrabold ${st.style}`}>
                       {st.label}
                     </span>
                     <span className="text-sm font-black accent-text">₹{o.total_amount}</span>
+                    {canCancel && (
+                      <button
+                        type="button"
+                        disabled={cancellingId === o.id}
+                        onClick={() => cancelOrder(o.id)}
+                        className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                      >
+                        {cancellingId === o.id ? "Cancelling..." : "Cancel Order"}
+                      </button>
+                    )}
                   </div>
                 </div>
 

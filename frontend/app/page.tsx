@@ -19,6 +19,8 @@ export default function StoreHomePage() {
   const [popLikeId, setPopLikeId] = useState<string | null>(null);
   const [category, setCategory] = useState<string>("All");
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc" | "liked">("newest");
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [bagIds, setBagIds] = useState<Set<string>>(new Set());
 
@@ -104,7 +106,7 @@ export default function StoreHomePage() {
   }, [products]);
 
   const filtered = useMemo(() => {
-    return products.filter((p) => {
+    const base = products.filter((p) => {
       const q = query.trim().toLowerCase();
       const matchesQ =
         !q ||
@@ -112,12 +114,30 @@ export default function StoreHomePage() {
         p.sellers?.store_name?.toLowerCase().includes(q) ||
         p.category?.toLowerCase().includes(q);
       if (!matchesQ) return false;
+      if (inStockOnly && p.listing_mode !== "showcase" && Number(p.stock_qty ?? 1) <= 0) {
+        return false;
+      }
       if (category === "All") return true;
       if (category === "Free Gift Drops") return p.listing_mode === "free_gift" || Number(p.seller_price) === 0;
       if (category === "Showcase Only") return p.listing_mode === "showcase";
       return (p.category || "Drawing & Painting") === category;
     });
-  }, [products, category, query]);
+
+    if (sortBy === "price_asc") {
+      return [...base].sort((a, b) => Number(a.seller_price || 0) - Number(b.seller_price || 0));
+    }
+    if (sortBy === "price_desc") {
+      return [...base].sort((a, b) => Number(b.seller_price || 0) - Number(a.seller_price || 0));
+    }
+    if (sortBy === "liked") {
+      return [...base].sort(
+        (a, b) =>
+          (likeCounts[b.id] ?? Number(b.likes_count || 0)) -
+          (likeCounts[a.id] ?? Number(a.likes_count || 0))
+      );
+    }
+    return base;
+  }, [products, category, query, sortBy, inStockOnly, likeCounts]);
 
   async function handleCardAction(e: React.MouseEvent, p: any) {
     e.preventDefault();
@@ -190,16 +210,43 @@ export default function StoreHomePage() {
       {/* 60fps Infinite Anime-Craft Marquee */}
       <SmoothMarquee artistNames={uniqueArtists} />
 
-      {/* Public Store Search Bar */}
-      <div className="relative">
-        <SearchIcon className="w-4 h-4 text-[#8e8299] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search handmade crafts, drawings, paintings, artists..."
-          className="sakura-input w-full rounded-full pl-10 pr-4 py-2.5 text-sm"
-        />
+      {/* Public Store Search Bar + Sort & In-Stock Filter */}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <SearchIcon className="w-4 h-4 text-[#8e8299] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search handmade crafts, drawings, paintings, artists..."
+            className="sakura-input w-full rounded-full pl-10 pr-4 py-2.5 text-sm"
+          />
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            aria-label="Sort creations"
+            className="sakura-input rounded-full px-3.5 py-2 text-xs font-extrabold text-[#4a3e54]"
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="price_asc">Price: Low → High</option>
+            <option value="price_desc">Price: High → Low</option>
+            <option value="liked">Most Liked</option>
+          </select>
+          <button
+            type="button"
+            data-sfx="tab"
+            onClick={() => setInStockOnly((v) => !v)}
+            className={`rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
+              inStockOnly
+                ? "sakura-btn"
+                : "border border-[#f1e6ee] bg-white text-[#4a3e54] hover:border-pink-300"
+            }`}
+          >
+            {inStockOnly ? "✓ In Stock" : "In Stock Only"}
+          </button>
+        </div>
       </div>
 
       {/* Category Pills */}
@@ -220,8 +267,8 @@ export default function StoreHomePage() {
         ))}
       </div>
 
-      {/* Swipeable / Draggable Featured Carousel (only when browsing All without search) */}
-      {!loading && !query.trim() && category === "All" && products.length > 0 && (
+      {/* Swipeable / Draggable Featured Carousel (only when browsing All without search/sort) */}
+      {!loading && !query.trim() && category === "All" && sortBy === "newest" && !inStockOnly && products.length > 0 && (
         <FeaturedCarousel items={products} />
       )}
 
@@ -234,8 +281,8 @@ export default function StoreHomePage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="store-card rounded-3xl py-16 px-6 text-center space-y-2 wc-fade-up">
-          <p className="text-sm font-black text-[#1b1421]">No creations published yet</p>
-          <p className="text-xs text-[#6c6178]">Real handmade crafts, drawings & paintings will appear here as soon as artists publish them.</p>
+          <p className="text-sm font-black text-[#1b1421]">No matching creations found</p>
+          <p className="text-xs text-[#6c6178]">Try clearing your search or filter to see all handmade crafts, drawings & paintings.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">

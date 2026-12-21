@@ -44,6 +44,7 @@ export default function StandaloneAdminConsole() {
   const [editSeller, setEditSeller] = useState<any | null>(null);
   const [editProduct, setEditProduct] = useState<any | null>(null);
   const [editOrder, setEditOrder] = useState<any | null>(null);
+  const [pushingSrId, setPushingSrId] = useState<string | null>(null);
 
   function flash(message: string) {
     setToast(message);
@@ -56,7 +57,7 @@ export default function StandaloneAdminConsole() {
       supabase.from("users").select("*").order("created_at", { ascending: false }),
       supabase.from("sellers").select("*").order("created_at", { ascending: false }),
       supabase.from("products").select("*, sellers(store_name, store_slug)").order("created_at", { ascending: false }),
-      supabase.from("orders").select("*").order("created_at", { ascending: false }),
+      supabase.from("orders").select("*, order_items(id, quantity, unit_price, product_id, products(title, media_urls), sellers(store_name))").order("created_at", { ascending: false }),
       supabase.from("product_reviews").select("*, products(title), users(full_name, email)").order("created_at", { ascending: false }),
       supabase.from("support_tickets").select("*, sellers(store_name, store_slug, city, kyc_status)").order("created_at", { ascending: false }),
       supabase.from("site_settings").select("*").eq("id", "main").maybeSingle(),
@@ -258,6 +259,48 @@ export default function StandaloneAdminConsole() {
     if (error) return flash(`Error: ${error.message}`);
     flash(`✓ Order marked ${status}. Buyer & Artist updated.`);
     loadAll();
+  }
+
+  async function pushToShiprocket(order: any) {
+    setPushingSrId(order.id);
+    try {
+      const res = await fetch("/api/shiprocket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", order }),
+      });
+      const data = await res.json();
+      if (!data?.ok) {
+        return flash(`Shiprocket: ${data?.error || "Could not create shipment."}`);
+      }
+      const prevEvents = Array.isArray(order.tracking_events) ? order.tracking_events : [];
+      const nextEvents = [
+        ...prevEvents,
+        {
+          status: "pickup_scheduled",
+          title: "Shiprocket Shipment Created",
+          note: `SR Order #${data.shiprocket_order_id}${data.awb_code ? ` • AWB: ${data.awb_code}` : ""}`,
+          at: new Date().toISOString(),
+        },
+      ];
+      const { error } = await supabase
+        .from("orders")
+        .update({
+          shiprocket_order_id: data.shiprocket_order_id || null,
+          courier_name: data.courier_name || "Shiprocket",
+          awb_code: data.awb_code || order.awb_code || null,
+          status: "pickup_scheduled",
+          tracking_events: nextEvents,
+        })
+        .eq("id", order.id);
+      if (error) return flash(`Error saving Shiprocket ID: ${error.message}`);
+      flash(`✓ Pushed to Shiprocket (#${data.shiprocket_order_id})! Buyer & Artist updated.`);
+      loadAll();
+    } catch (err: any) {
+      flash(`Shiprocket Error: ${err?.message || "Failed"}`);
+    } finally {
+      setPushingSrId(null);
+    }
   }
 
   async function deleteOrder(id: string) {
@@ -726,6 +769,13 @@ export default function StandaloneAdminConsole() {
                           {st}
                         </button>
                       ))}
+                      <button
+                        disabled={pushingSrId === o.id}
+                        onClick={() => pushToShiprocket(o)}
+                        className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold text-white disabled:opacity-50"
+                      >
+                        {pushingSrId === o.id ? "Pushing..." : "🚀 Push to Shiprocket"}
+                      </button>
                       <button onClick={() => setEditOrder({ ...o })} className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[10px] font-extrabold text-white">Edit</button>
                       <button onClick={() => deleteOrder(o.id)} className="rounded-lg bg-rose-600/80 px-2.5 py-1 text-[10px] font-extrabold text-white">Delete</button>
                     </div>
@@ -733,6 +783,26 @@ export default function StandaloneAdminConsole() {
                   <div className="text-xs text-slate-400">
                     Deliver to: <strong className="text-slate-200">{a.fullName || "—"}</strong> ({a.phone || "—"}) — {a.address || "—"}, {[a.city, a.state, a.pincode].filter(Boolean).join(", ")}
                   </div>
+                  {Array.isArray(o.order_items) && o.order_items.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {o.order_items.map((it: any) => (
+                        <div key={it.id} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0b1020] px-2.5 py-1 text-[11px] text-slate-200">
+                          {it.products?.media_urls?.[0] && (
+                            <img src={it.products.media_urls[0]} alt="" className="h-6 w-6 rounded object-cover" />
+                          )}
+                          <span>
+                            <strong>{it.products?.title || "Artwork"}</strong> × {it.quantity} (₹{it.unit_price})
+                            {it.sellers?.store_name ? ` • Artist: ${it.sellers.store_name}` : ""}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {o.razorpay_payment_id && (
+                    <div className="text-[11px] text-emerald-300">
+                      💳 Razorpay Paid: <strong className="font-mono text-white">{o.razorpay_payment_id}</strong>
+                    </div>
+                  )}
                   {o.payment_utr && (
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-300">
                       <span>⚡ UPI Payment UTR: <strong className="font-mono text-white">{o.payment_utr}</strong></span>

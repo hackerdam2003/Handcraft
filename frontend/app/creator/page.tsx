@@ -53,6 +53,12 @@ export default function CreatorStudioPage() {
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
   const [profileMsg, setProfileMsg] = useState("");
+  const [payoutUpi, setPayoutUpi] = useState("");
+  const [payoutHolder, setPayoutHolder] = useState("");
+  const [payoutBank, setPayoutBank] = useState("");
+  const [payoutIfsc, setPayoutIfsc] = useState("");
+  const [editItem, setEditItem] = useState<any | null>(null);
+  const [itemBusyId, setItemBusyId] = useState<string | null>(null);
 
   // Creation upload fields
   const [title, setTitle] = useState("");
@@ -125,6 +131,10 @@ export default function CreatorStudioPage() {
         setPincode(s.pickup_pincode || uRow?.pincode || "");
         setGpsLat(s.gps_lat ?? uRow?.gps_lat ?? null);
         setGpsLng(s.gps_lng ?? uRow?.gps_lng ?? null);
+        setPayoutUpi(s.payout_upi || "");
+        setPayoutHolder(s.payout_holder_name || "");
+        setPayoutBank(s.payout_bank_account || "");
+        setPayoutIfsc(s.payout_ifsc || "");
 
         const [{ data: prods }, { data: ordItems }] = await Promise.all([
           supabase
@@ -218,6 +228,10 @@ export default function CreatorStudioPage() {
         pickup_pincode: pincode.trim(),
         gps_lat: gpsLat,
         gps_lng: gpsLng,
+        payout_upi: payoutUpi.trim() || null,
+        payout_holder_name: payoutHolder.trim() || null,
+        payout_bank_account: payoutBank.trim() || null,
+        payout_ifsc: payoutIfsc.trim().toUpperCase() || null,
       };
       if (profile) {
         const { data, error } = await supabase
@@ -433,6 +447,68 @@ export default function CreatorStudioPage() {
   async function markTicketRead(ticketId: string) {
     await supabase.from("support_tickets").update({ user_read: true }).eq("id", ticketId);
     setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, user_read: true } : t)));
+  }
+
+  async function saveItemEdit() {
+    if (!editItem) return;
+    setItemBusyId(editItem.id);
+    try {
+      const nextPrice = editItem.listing_mode === "paid" ? Math.max(1, Number(editItem.seller_price || 0)) : 0;
+      const nextStock = editItem.listing_mode === "showcase" ? 0 : Math.max(0, Number(editItem.stock_qty ?? 0));
+      const { error } = await supabase
+        .from("products")
+        .update({
+          title: String(editItem.title || "").trim(),
+          seller_price: nextPrice,
+          stock_qty: nextStock,
+        })
+        .eq("id", editItem.id);
+      if (error) throw error;
+      setMyItems((prev) =>
+        prev.map((x) =>
+          x.id === editItem.id ? { ...x, title: String(editItem.title || "").trim(), seller_price: nextPrice, stock_qty: nextStock } : x
+        )
+      );
+      setEditItem(null);
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      alert(err.message || "Could not update creation. Make sure v25 SQL is applied in Supabase.");
+    } finally {
+      setItemBusyId(null);
+    }
+  }
+
+  async function quickRestockItem(item: any) {
+    setItemBusyId(item.id);
+    try {
+      const nextStock = Number(item.stock_qty ?? 0) + 1;
+      const { error } = await supabase.from("products").update({ stock_qty: nextStock }).eq("id", item.id);
+      if (error) throw error;
+      setMyItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, stock_qty: nextStock } : x)));
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      alert(err.message || "Could not restock creation.");
+    } finally {
+      setItemBusyId(null);
+    }
+  }
+
+  async function deleteOwnItem(item: any) {
+    if (!window.confirm(`Permanently delete "${item.title}"?`)) return;
+    setItemBusyId(item.id);
+    try {
+      const { error } = await supabase.from("products").delete().eq("id", item.id);
+      if (error) throw error;
+      setMyItems((prev) => prev.filter((x) => x.id !== item.id));
+      playSfx("success");
+    } catch (err: any) {
+      playSfx("error");
+      alert(err.message || "Could not delete creation. Make sure v25 SQL is applied in Supabase.");
+    } finally {
+      setItemBusyId(null);
+    }
   }
 
   const unreadReplies = tickets.filter((t) => t.admin_reply && !t.user_read);
@@ -707,6 +783,53 @@ export default function CreatorStudioPage() {
             </div>
           </div>
 
+          <div className="rounded-2xl border border-[#f1e6ee] bg-[#fcf9fb] p-4 space-y-3">
+            <div>
+              <div className="text-xs font-black text-[#1b1124]">💳 Payout Account (Private — For Your Earnings)</div>
+              <p className="text-[11px] text-[#655273]">
+                After verified delivery + 7-day buyer protection hold, payouts settle to your UPI ID or Bank Account.
+              </p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-[#544063] mb-1">UPI ID (GPay / PhonePe / Paytm)</label>
+                <input
+                  value={payoutUpi}
+                  onChange={(e) => setPayoutUpi(e.target.value)}
+                  placeholder="yourname@upi"
+                  className="sakura-input w-full rounded-xl px-3 py-2 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#544063] mb-1">Account Holder Name</label>
+                <input
+                  value={payoutHolder}
+                  onChange={(e) => setPayoutHolder(e.target.value)}
+                  placeholder="As on bank passbook"
+                  className="sakura-input w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#544063] mb-1">Bank Account Number (Optional)</label>
+                <input
+                  value={payoutBank}
+                  onChange={(e) => setPayoutBank(e.target.value.replace(/[^0-9]/g, ""))}
+                  placeholder="Account number"
+                  className="sakura-input w-full rounded-xl px-3 py-2 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#544063] mb-1">IFSC Code (Optional)</label>
+                <input
+                  value={payoutIfsc}
+                  onChange={(e) => setPayoutIfsc(e.target.value.toUpperCase())}
+                  placeholder="e.g. SBIN0001234"
+                  className="sakura-input w-full rounded-xl px-3 py-2 text-xs font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
           {profileMsg && <p className="text-xs font-bold accent-text">{profileMsg}</p>}
           <button disabled={saving} className="sakura-btn rounded-full px-6 py-2.5 text-sm font-bold">
             {saving ? "Saving..." : "Save Artist Profile & Location"}
@@ -893,27 +1016,140 @@ export default function CreatorStudioPage() {
               You haven&apos;t uploaded any creations yet.
             </div>
           ) : (
-            myItems.map((p) => (
-              <div key={p.id} className="sakura-card rounded-2xl p-4 flex gap-3 items-center">
-                <div className="h-16 w-16 rounded-xl bg-white/70 overflow-hidden shrink-0">
-                  {p.media_urls?.[0] && <img src={p.media_urls[0]} alt={p.title} className="h-full w-full object-cover" />}
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="truncate text-sm font-bold">{p.title}</div>
-                  <div className="text-xs accent-text font-bold">
-                    {p.listing_mode === "free_gift" ? "Free Gift" : p.listing_mode === "showcase" ? "Showcase" : `₹${p.seller_price}`}
+            myItems.map((p) => {
+              const stockNum = Number(p.stock_qty ?? 0);
+              const isEditing = editItem?.id === p.id;
+              return (
+                <div key={p.id} className="sakura-card rounded-2xl p-4 space-y-3">
+                  <div className="flex gap-3 items-center">
+                    <div className="h-16 w-16 rounded-xl bg-white/70 overflow-hidden shrink-0 border border-[#f1e6ee]">
+                      {p.media_urls?.[0] && <img src={p.media_urls[0]} alt={p.title} className="h-full w-full object-cover" />}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="truncate text-sm font-bold">{p.title}</div>
+                      <div className="text-xs accent-text font-bold">
+                        {p.listing_mode === "free_gift" ? "Free Gift" : p.listing_mode === "showcase" ? "Showcase" : `₹${p.seller_price}`}
+                        {p.listing_mode !== "showcase" && (
+                          <span className={`ml-2 text-[10px] font-extrabold ${stockNum <= 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                            • {stockNum <= 0 ? "Sold Out" : `${stockNum} in stock`}
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-block rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#544063]">
+                        {p.status}
+                      </span>
+                    </div>
                   </div>
-                  <span className="inline-block rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#544063]">
-                    {p.status}
-                  </span>
+
+                  {isEditing ? (
+                    <div className="rounded-xl bg-[#fcf9fb] border border-[#f1e6ee] p-3 space-y-2 text-xs">
+                      <input
+                        value={editItem.title || ""}
+                        onChange={(e) => setEditItem({ ...editItem, title: e.target.value })}
+                        placeholder="Title"
+                        className="sakura-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        {p.listing_mode === "paid" && (
+                          <input
+                            type="number"
+                            min={1}
+                            value={editItem.seller_price ?? 0}
+                            onChange={(e) => setEditItem({ ...editItem, seller_price: e.target.value })}
+                            placeholder="Price ₹"
+                            className="sakura-input rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                        )}
+                        {p.listing_mode !== "showcase" && (
+                          <input
+                            type="number"
+                            min={0}
+                            value={editItem.stock_qty ?? 0}
+                            onChange={(e) => setEditItem({ ...editItem, stock_qty: e.target.value })}
+                            placeholder="Stock Qty"
+                            className="sakura-input rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={itemBusyId === p.id}
+                          onClick={saveItemEdit}
+                          className="sakura-btn rounded-full px-3.5 py-1 text-[11px] font-extrabold disabled:opacity-60"
+                        >
+                          {itemBusyId === p.id ? "Saving..." : "Save"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditItem(null)}
+                          className="rounded-full border border-[#f1e6ee] bg-white px-3 py-1 text-[11px] font-bold text-[#655273]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#f1e6ee]">
+                      <button
+                        type="button"
+                        onClick={() => setEditItem({ ...p })}
+                        className="rounded-full border border-pink-200 bg-[#fff0f6] px-3 py-1 text-[10px] font-extrabold accent-text"
+                      >
+                        ✎ Edit
+                      </button>
+                      {p.listing_mode !== "showcase" && (
+                        <button
+                          type="button"
+                          disabled={itemBusyId === p.id}
+                          onClick={() => quickRestockItem(p)}
+                          className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-extrabold text-emerald-700"
+                        >
+                          +1 Stock
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={itemBusyId === p.id}
+                        onClick={() => deleteOwnItem(p)}
+                        className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[10px] font-extrabold text-rose-700 ml-auto"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
       {tab === "orders" && (
         <div className="space-y-4">
+          {(() => {
+            const validOrders = incomingOrders.filter((r) => r.orders?.status !== "cancelled");
+            const totalSales = validOrders.reduce((s, r) => s + Number(r.unit_price || 0) * Number(r.quantity || 1), 0);
+            const deliveredOrders = validOrders.filter((r) => r.orders?.status === "delivered");
+            const activeHold = validOrders
+              .filter((r) => r.orders?.status !== "delivered")
+              .reduce((s, r) => s + Number(r.unit_price || 0) * Number(r.quantity || 1), 0);
+            return (
+              <div className="grid grid-cols-3 gap-3">
+                <div className="sakura-card rounded-2xl p-3.5">
+                  <div className="text-[10px] font-bold text-[#655273]">Total Sales</div>
+                  <div className="text-lg font-black accent-text">₹{totalSales}</div>
+                </div>
+                <div className="sakura-card rounded-2xl p-3.5">
+                  <div className="text-[10px] font-bold text-[#655273]">In Progress / Hold</div>
+                  <div className="text-lg font-black text-[#1b1124]">₹{activeHold}</div>
+                </div>
+                <div className="sakura-card rounded-2xl p-3.5">
+                  <div className="text-[10px] font-bold text-[#655273]">Completed Orders</div>
+                  <div className="text-lg font-black text-emerald-700">{deliveredOrders.length}</div>
+                </div>
+              </div>
+            );
+          })()}
           <div className="sakura-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-[#1b1124]">Incoming Orders & Courier Pickup ({incomingOrders.length})</h2>

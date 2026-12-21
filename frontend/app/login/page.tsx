@@ -45,6 +45,31 @@ function FanLoginInner() {
     }
   }
 
+  async function handleForgotPassword() {
+    setMsg("");
+    setInfoMsg("");
+    const emailErr = validateEmail(email);
+    if (emailErr) {
+      playSfx("error");
+      setMsg("Enter your registered email address first, then click Forgot Password.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/profile`,
+      });
+      if (error) throw error;
+      playSfx("success");
+      setInfoMsg("✓ Password reset link sent! Check your email inbox (and Spam folder).");
+    } catch (err: any) {
+      playSfx("error");
+      setMsg(friendlyAuthError(err.message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setMsg("");
@@ -342,13 +367,25 @@ function FanLoginInner() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] font-extrabold text-[#4a3e54]">Password *</label>
-                <button
-                  type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  className="text-[11px] font-bold accent-text"
-                >
-                  {showPass ? "Hide" : "Show"}
-                </button>
+                <div className="flex items-center gap-3">
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleForgotPassword}
+                      className="text-[11px] font-bold text-[#665c70] hover:underline"
+                    >
+                      Forgot Password?
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPass(!showPass)}
+                    className="text-[11px] font-bold accent-text"
+                  >
+                    {showPass ? "Hide" : "Show"}
+                  </button>
+                </div>
               </div>
               <input
                 type={showPass ? "text" : "password"}
